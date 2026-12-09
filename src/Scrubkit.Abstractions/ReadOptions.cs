@@ -128,6 +128,15 @@ public sealed class ReadOptions
     public bool ComputeContentHash { get; set; }
 
     /// <summary>
+    /// When <c>true</c>, preserves document structure — paragraph breaks (<c>\n\n</c>), line breaks,
+    /// Markdown headings (<c>#</c>–<c>######</c>), and Markdown tables (<c>| col | col |</c>) —
+    /// instead of flattening all whitespace into a single line. Pairs directly with
+    /// <c>ChunkMode.MarkdownSections</c> and <c>ChunkMode.Paragraphs</c> for structure-aware RAG
+    /// ingestion. Default: <c>false</c>.
+    /// </summary>
+    public bool PreserveStructure { get; set; }
+
+    /// <summary>
     /// Optional per-file diagnostics sink, invoked as each file is processed — successful
     /// reads and problems alike (see <see cref="ScrubDiagnostic.IsWarning"/>). Dependency-free:
     /// bridge it to <c>ILogger</c> via the <c>Scrubkit.Extensions.DependencyInjection</c>

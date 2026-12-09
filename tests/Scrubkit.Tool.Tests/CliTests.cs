@@ -348,4 +348,40 @@ public class CliTests
     {
         Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "f", "--preset", "invalid" }));
     }
+
+    [Fact]
+    public async Task PreserveStructure_and_SummaryJson_write_audit_report_without_self_ingestion()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "scrubkit-cli-struct-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "page.html"),
+            "<h1>Security</h1><p>Email jane@example.com</p><table><tr><th>Col</th></tr><tr><td>Val</td></tr></table>");
+        var outJsonl = Path.Combine(dir, "out.jsonl");
+        var summaryPath = Path.Combine(dir, "summary.json");
+
+        try
+        {
+            var code = await Cli.RunAsync(new[]
+            {
+                "scan", dir, "--redact", "--preserve-structure",
+                "--out", outJsonl, "--summary-json", summaryPath,
+            });
+            Assert.Equal(0, code);
+
+            var outText = File.ReadAllText(outJsonl);
+            Assert.Contains("# Security", outText);
+            Assert.Contains("| Col |", outText);
+            Assert.Contains("[EMAIL]", outText);
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(summaryPath));
+            var root = doc.RootElement;
+            Assert.Equal(1, root.GetProperty("filesScanned").GetInt32());
+            Assert.Equal(1, root.GetProperty("totalRedactions").GetInt32());
+            Assert.Equal(1, root.GetProperty("redactionsByCategory").GetProperty("Email").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

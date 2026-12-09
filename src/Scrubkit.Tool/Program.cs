@@ -94,6 +94,7 @@ internal static class Cli
         {
             Recursion = opts.Recurse ? Recursion.AllNested : Recursion.TopOnly,
             ComputeContentHash = opts.Hash,
+            PreserveStructure = opts.PreserveStructure,
         };
         if (rulesRedactor is not null) readOptions.Redactor = rulesRedactor;
         else readOptions.Redaction = opts.Redaction;
@@ -102,9 +103,10 @@ internal static class Cli
         if (opts.MaxText is { } mt) readOptions.MaxTextLength = mt;
         foreach (var ext in opts.Include) readOptions.IncludeExtensions.Add(ext);
 
-        // Never let the scan ingest its own output / manifest if written inside the folder.
+        // Never let the scan ingest its own output / manifest / summary if written inside the folder.
         if (opts.Out is not null) readOptions.ExcludePaths.Add(opts.Out);
         if (opts.Manifest is not null) readOptions.ExcludePaths.Add(opts.Manifest);
+        if (opts.SummaryJson is not null) readOptions.ExcludePaths.Add(opts.SummaryJson);
 
         // Register every add-on extractor so the CLI handles the whole format family.
         readOptions.AddPdf();
@@ -156,6 +158,10 @@ internal static class Cli
                 using var mw = new StreamWriter(opts.Manifest, append: false, Utf8NoBom);
                 manifest.Save(mw);
             }
+            if (opts.SummaryJson is not null)
+            {
+                WriteSummaryJson(opts.SummaryJson, records, removed);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -171,8 +177,41 @@ internal static class Cli
             $"Done: {records.Count} {label}, {redactionTotal} value(s) redacted, {withWarnings} with warnings" +
             (opts.Since is null ? "" : $", {removed} removed") +
             (opts.Out is null ? "." : $" → {opts.Out}.") +
-            (opts.Manifest is not null ? $" Manifest → {opts.Manifest}." : ""));
+            (opts.Manifest is not null ? $" Manifest → {opts.Manifest}." : "") +
+            (opts.SummaryJson is not null ? $" Summary → {opts.SummaryJson}." : ""));
         return opts.FailOnRedaction && redactionTotal > 0 ? 2 : 0;
+    }
+
+    private static void WriteSummaryJson(string path, IReadOnlyList<FileRecord> records, int removed)
+    {
+        var byCategory = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        long totalBytes = 0;
+        int totalRedactions = 0;
+        int withWarnings = 0;
+
+        foreach (var r in records)
+        {
+            totalBytes += r.SizeBytes;
+            if (r.Warnings.Count > 0) withWarnings++;
+            foreach (var kv in r.Redactions)
+            {
+                totalRedactions += kv.Value;
+                byCategory[kv.Key] = (byCategory.TryGetValue(kv.Key, out var cur) ? cur : 0) + kv.Value;
+            }
+        }
+
+        var summary = new
+        {
+            filesScanned = records.Count,
+            filesWithWarnings = withWarnings,
+            filesRemoved = removed,
+            totalBytes,
+            totalRedactions,
+            redactionsByCategory = byCategory,
+        };
+
+        var json = JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(path, json + "\n", Utf8NoBom);
     }
 
     // Load the baseline manifest for an incremental run. A missing file is not an error — it
@@ -296,6 +335,8 @@ OPTIONS
                         (implies --redact). See the format in the Scrubkit.Tool README.
   --fail-on-redaction   Exit with code 2 if any PII or secret is redacted (CI/CD gate;
                         implies --redact when no level is set).
+  --summary-json <file> Write a machine-readable JSON audit summary of scan & redaction counts.
+  --preserve-structure  Preserve Markdown headings, paragraphs, and tables in Office/HTML/text.
   --no-recurse          Only the top folder (default: recurse all nested folders).
   --hash                Compute a SHA-256 content hash per file.
   --include <exts>      Comma-separated extension filter, e.g. --include .pdf,.docx
@@ -337,6 +378,8 @@ internal sealed class Options
     public string? Rules { get; private set; }
     public StandardRedactorOptions? Preset { get; private set; }
     public bool FailOnRedaction { get; private set; }
+    public bool PreserveStructure { get; private set; }
+    public string? SummaryJson { get; private set; }
     public List<string> Include { get; } = new();
     public int? MaxFiles { get; private set; }
     public long? MaxBytes { get; private set; }
@@ -394,6 +437,12 @@ internal sealed class Options
                     opts.FailOnRedaction = true;
                     if (opts.Redaction == RedactionLevel.Off)
                         opts.Redaction = RedactionLevel.Standard;
+                    break;
+                case "--preserve-structure":
+                    opts.PreserveStructure = true;
+                    break;
+                case "--summary-json":
+                    opts.SummaryJson = Value(key, inlineValue, args, ref i);
                     break;
                 case "--include":
                     foreach (var ext in Value(key, inlineValue, args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

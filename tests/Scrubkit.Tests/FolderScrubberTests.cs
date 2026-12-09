@@ -357,4 +357,40 @@ public class FolderScrubberTests : IDisposable
         using var ms = new MemoryStream();
         await Assert.ThrowsAsync<ArgumentException>(() => scrubber.ReadFileAsync(ms, ""));
     }
+
+    [Fact]
+    public void NormalizeLines_collapses_blank_lines_and_trims_horizontal_whitespace()
+    {
+        Assert.Equal("", FolderScrubber.NormalizeLines("   \r\n\t  "));
+        var normalized = FolderScrubber.NormalizeLines("  # Title  \r\n\r\n\r\n  First   line \rSecond\t\tline  \n\n");
+        Assert.Equal("# Title\n\nFirst line\nSecond line", normalized);
+    }
+
+    [Fact]
+    public async Task PreserveStructure_feeds_headings_directly_into_MarkdownSections_chunker()
+    {
+        const string html =
+            "<html><body><h1>Overview</h1><p>Contact alice@example.com.</p>" +
+            "<h2>Details</h2><p>Table below:</p>" +
+            "<table><tr><th>Item</th><th>Owner</th></tr><tr><td>Key</td><td>bob@example.com</td></tr></table></body></html>";
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html));
+
+        var scrubber = new FolderScrubber(new ReadOptions
+        {
+            PreserveStructure = true,
+            Redaction = RedactionLevel.Standard,
+        });
+
+        var record = await scrubber.ReadFileAsync(stream, "guide.html");
+        Assert.Contains("# Overview", record.Text);
+        Assert.Contains("## Details", record.Text);
+        Assert.Contains("| Item | Owner |", record.Text);
+        Assert.DoesNotContain("alice@example.com", record.Text);
+        Assert.DoesNotContain("bob@example.com", record.Text);
+
+        var chunks = new Chunker(new ChunkOptions { Mode = ChunkMode.MarkdownSections }).Chunk(record);
+        Assert.Equal(2, chunks.Count);
+        Assert.Equal("Overview", chunks[0].Metadata["Section"]);
+        Assert.Equal("Overview > Details", chunks[1].Metadata["Section"]);
+    }
 }
