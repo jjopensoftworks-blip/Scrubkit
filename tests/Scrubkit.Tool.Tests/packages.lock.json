@@ -145,6 +145,12 @@
           "Scrubkit.Abstractions": "[1.0.0, )"
         }
       },
+      "scrubkit.legacyoffice": {
+        "type": "Project",
+        "dependencies": {
+          "Scrubkit.Abstractions": "[1.0.0, )"
+        }
+      },
       "scrubkit.opendocument": {
         "type": "Project",
         "dependencies": {
@@ -172,6 +178,7 @@
           "Scrubkit.Email": "[1.0.0, )",
           "Scrubkit.Epub": "[1.0.0, )",
           "Scrubkit.Images": "[1.0.0, )",
+          "Scrubkit.LegacyOffice": "[1.0.0, )",
           "Scrubkit.OpenDocument": "[1.0.0, )",
           "Scrubkit.Parquet": "[1.0.0, )",
           "Scrubkit.Pdf": "[1.0.0, )"
@@ -350,6 +357,12 @@
           "Scrubkit.Abstractions": "[1.0.0, )"
         }
       },
+      "scrubkit.legacyoffice": {
+        "type": "Project",
+        "dependencies": {
+          "Scrubkit.Abstractions": "[1.0.0, )"
+        }
+      },
       "scrubkit.opendocument": {
         "type": "Project",
         "dependencies": {
@@ -377,6 +390,7 @@
           "Scrubkit.Email": "[1.0.0, )",
           "Scrubkit.Epub": "[1.0.0, )",
           "Scrubkit.Images": "[1.0.0, )",
+          "Scrubkit.LegacyOffice": "[1.0.0, )",
           "Scrubkit.OpenDocument": "[1.0.0, )",
           "Scrubkit.Parquet": "[1.0.0, )",
           "Scrubkit.Pdf": "[1.0.0, )"

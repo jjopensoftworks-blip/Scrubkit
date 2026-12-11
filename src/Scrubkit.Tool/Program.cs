@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Scrubkit;
 
 // scrubkit — the Scrubkit command-line tool.
@@ -109,11 +110,12 @@ internal static class Cli
         if (opts.SummaryJson is not null) readOptions.ExcludePaths.Add(opts.SummaryJson);
 
         // Register every add-on extractor so the CLI handles the whole format family.
-        readOptions.AddPdf();
-        readOptions.AddImages();
-        readOptions.Extractors.Add(new EmailExtractor());
-        readOptions.Extractors.Add(new OpenDocumentExtractor());
-        readOptions.Extractors.Add(new EpubExtractor());
+        readOptions.AddPdf()
+                   .AddImages()
+                   .AddEmail()
+                   .AddOpenDocument()
+                   .AddEpub()
+                   .AddLegacyOffice();
 
         var scrubber = new FolderScrubber(readOptions);
 
@@ -200,18 +202,39 @@ internal static class Cli
             }
         }
 
-        var summary = new
+        var summary = new SummaryDto
         {
-            filesScanned = records.Count,
-            filesWithWarnings = withWarnings,
-            filesRemoved = removed,
-            totalBytes,
-            totalRedactions,
-            redactionsByCategory = byCategory,
+            FilesScanned = records.Count,
+            FilesWithWarnings = withWarnings,
+            FilesRemoved = removed,
+            TotalBytes = totalBytes,
+            TotalRedactions = totalRedactions,
+            RedactionsByCategory = byCategory,
         };
 
         var json = JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(path, json + "\n", Utf8NoBom);
+    }
+
+    private sealed class SummaryDto
+    {
+        [JsonPropertyName("filesScanned")]
+        public int FilesScanned { get; set; }
+
+        [JsonPropertyName("filesWithWarnings")]
+        public int FilesWithWarnings { get; set; }
+
+        [JsonPropertyName("filesRemoved")]
+        public int FilesRemoved { get; set; }
+
+        [JsonPropertyName("totalBytes")]
+        public long TotalBytes { get; set; }
+
+        [JsonPropertyName("totalRedactions")]
+        public int TotalRedactions { get; set; }
+
+        [JsonPropertyName("redactionsByCategory")]
+        public SortedDictionary<string, int> RedactionsByCategory { get; set; } = new(StringComparer.Ordinal);
     }
 
     // Load the baseline manifest for an incremental run. A missing file is not an error — it

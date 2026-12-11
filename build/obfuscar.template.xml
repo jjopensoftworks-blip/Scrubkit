@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Obfuscator>
+  <Var name="InPath" value="__IN_PATH__" />
+  <Var name="OutPath" value="__OUT_PATH__" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameProperties" value="false" />
+  <Var name="RenameEvents" value="false" />
+  <Var name="RenameFields" value="true" />
+  <Var name="HideStrings" value="true" />
+  <Var name="OptimizeMethods" value="true" />
+  <Var name="SuppressIldasm" value="true" />
+  <Var name="UseUnicodeNames" value="false" />
+  <Var name="ReuseNames" value="false" />
+
+  <Module file="__MODULE_FILE__">
+    <!-- Preserve compiler-recognized polyfill & nullability attributes (IsExternalInit, NullableContext, etc.) -->
+    <SkipNamespace name="System.Runtime.CompilerServices" />
+    <SkipNamespace name="System.Diagnostics.CodeAnalysis" />
+    <!-- Preserve Microsoft.CodeAnalysis EmbeddedAttribute -->
+    <SkipNamespace name="Microsoft.CodeAnalysis" />
+    <!-- Preserve JSON serialization DTOs in Scrubkit.Tool -->
+    <SkipType name="*RulesConfig" skipProperties="true" skipFields="true" skipMethods="true" />
+    <SkipType name="*RuleDto" skipProperties="true" skipFields="true" skipMethods="true" />
+    <SkipType name="*SummaryDto" skipProperties="true" skipFields="true" skipMethods="true" />
+  </Module>
+__SEARCH_PATHS__
+</Obfuscator>

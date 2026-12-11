@@ -13,17 +13,23 @@
     <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
   </PropertyGroup>
 
-  <!-- Deterministic, source-linked, reproducible builds (applies to all). -->
+  <!-- Deterministic, reproducible builds without embedded source paths or symbol leaks. -->
   <PropertyGroup>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
-    <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
+    <EnableObfuscation Condition="'$(EnableObfuscation)' == ''">false</EnableObfuscation>
 
     <!-- Reproducible, auditable restore: commit packages.lock.json; CI restores in
          locked mode so a drifted lock file fails the build instead of silently
          resolving new versions. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(EnableObfuscation)' == 'true'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -49,11 +55,10 @@
     <PackageReleaseNotes>2.6.0 — Structure-Preserving Markdown Extraction &amp; CLI Audit Summary JSON. Added ReadOptions.PreserveStructure (and --preserve-structure in Scrubkit.Tool) to preserve Markdown headings, paragraphs, and tables in Office and HTML documents for RAG chunking, plus --summary-json in Scrubkit.Tool for machine-readable CI/CD audit reports. Full changelog: https://github.com/jjopensoftworks-blip/Scrubkit/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageTags>files;extraction;text-extraction;pdf;docx;office;text;metadata;offline;rag;ingestion;vector-database;semantic-kernel;text-chunking;offline-rag;document-parser;data-prep;secrets-detection;gpt-sanitize</PackageTags>
 
-    <!-- Ship XML docs + symbol packages; version comes from Git tags via MinVer. -->
+    <!-- Ship XML docs for IntelliSense without debug symbols (.pdb/.snupkg); version comes from Git tags via MinVer. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <IncludeSymbols>true</IncludeSymbols>
-    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <IncludeSymbols>false</IncludeSymbols>
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerDefaultPreReleaseIdentifiers>alpha.0</MinVerDefaultPreReleaseIdentifiers>
 
@@ -69,7 +74,6 @@
     <!-- Shared icon lives at the repo root; every package bundles it. -->
     <None Include="$(MSBuildThisFileDirectory)build\icon.png" Pack="true" PackagePath="\" Visible="false" />
     <PackageReference Include="MinVer" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>
