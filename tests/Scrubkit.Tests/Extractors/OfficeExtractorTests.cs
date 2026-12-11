@@ -129,4 +129,73 @@ public class OfficeExtractorTests : IDisposable
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
+
+    [Fact]
+    public void Docx_preserve_structure_emits_markdown_headings_paragraphs_and_tables()
+    {
+        const string doc =
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" +
+            "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Executive Summary</w:t></w:r></w:p>" +
+            "<w:p><w:r><w:t>   </w:t></w:r></w:p>" +
+            "<w:p><w:pPr><w:pStyle w:val=\"BodyText\"/></w:pPr><w:r><w:t>First paragraph.</w:t></w:r></w:p>" +
+            "<w:p><w:pPr><w:pStyle w:val=\"Heading 2\"/></w:pPr><w:r><w:t>Metrics</w:t></w:r></w:p>" +
+            "<w:p><w:pPr><w:pStyle w:val=\"Heading9\"/></w:pPr><w:r><w:t>Fallback</w:t></w:r></w:p>" +
+            "<w:tbl>" +
+            "<w:tr><w:tc><w:p><w:r><w:t>Name</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Score</w:t></w:r></w:p></w:tc></w:tr>" +
+            "<w:tr><w:tc><w:p><w:r><w:t>A|B</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>99</w:t></w:r></w:p></w:tc></w:tr>" +
+            "</w:tbl>" +
+            "<w:tbl></w:tbl>" +
+            "</w:body></w:document>";
+
+        var path = Ooxml(".docx", ("word/document.xml", doc));
+        var content = new OfficeExtractor(preserveStructure: true).Extract(path);
+
+        Assert.Contains("# Executive Summary\n\nFirst paragraph.\n\n## Metrics", content.Text);
+        Assert.Contains("\n\nFallback\n\n", content.Text);
+        Assert.Contains("| Name | Score |\n| --- | --- |\n| A\\|B | 99 |", content.Text);
+
+        var emptyDocx = Ooxml(".docx", ("docProps/core.xml", Core));
+        Assert.Equal("", new OfficeExtractor(preserveStructure: true).Extract(emptyDocx).Text);
+    }
+
+    [Fact]
+    public void Pptx_preserve_structure_emits_slide_headings_and_paragraphs()
+    {
+        const string slide1 =
+            "<sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">" +
+            "<a:p><a:t>Title One</a:t></a:p><a:p><a:t>Bullet One</a:t></a:p></sld>";
+        const string slide2 =
+            "<sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">" +
+            "<a:t>Flat Slide Two</a:t></sld>";
+
+        var path = Ooxml(".pptx", ("ppt/slides/slide1.xml", slide1), ("ppt/slides/slide2.xml", slide2));
+        var content = new OfficeExtractor(preserveStructure: true).Extract(path);
+
+        Assert.Contains("## Slide 1\n\nTitle One\nBullet One", content.Text);
+        Assert.Contains("## Slide 2\n\nFlat Slide Two", content.Text);
+    }
+
+    [Fact]
+    public void Xlsx_preserve_structure_emits_sheet_markdown_tables_and_handles_fallbacks()
+    {
+        const string shared =
+            "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
+            "<si><t>Region</t></si><si><t>Revenue</t></si><si><t>EMEA</t></si></sst>";
+        const string sheet1 =
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" +
+            "<row><c t=\"s\"><v>0</v></c><c t=\"s\"><v>1</v></c></row>" +
+            "<row><c t=\"s\"><v>2</v></c><c><v>4200</v></c></row>" +
+            "<row><c t=\"inlineStr\"><is><t>APAC</t></is></c></row>" +
+            "<row><c t=\"s\"><v>99</v></c></row>" +
+            "</sheetData></worksheet>";
+
+        var path = Ooxml(".xlsx", ("xl/sharedStrings.xml", shared), ("xl/worksheets/sheet1.xml", sheet1));
+        var content = new OfficeExtractor(preserveStructure: true).Extract(path);
+
+        Assert.Contains("## Sheet 1", content.Text);
+        Assert.Contains("| Region | Revenue |\n| --- | --- |\n| EMEA | 4200 |\n| APAC | |", content.Text);
+
+        var sharedOnly = Ooxml(".xlsx", ("xl/sharedStrings.xml", shared));
+        Assert.Contains("Region Revenue EMEA", new OfficeExtractor(preserveStructure: true).Extract(sharedOnly).Text);
+    }
 }

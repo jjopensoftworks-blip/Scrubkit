@@ -144,6 +144,7 @@ rows with no text skipped:
 var scrubber = new FolderScrubber(new ReadOptions
 {
     MaxTextLength = 8_000,   // keep chunks index-friendly
+    PreserveStructure = true, // preserve Markdown headings, paragraphs & tables
     Redaction = RedactionLevel.Standard
 });
 

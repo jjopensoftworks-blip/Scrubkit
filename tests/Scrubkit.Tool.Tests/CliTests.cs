@@ -348,4 +348,189 @@ public class CliTests
     {
         Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "f", "--preset", "invalid" }));
     }
+
+    [Fact]
+    public async Task PreserveStructure_and_SummaryJson_write_audit_report_without_self_ingestion()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "scrubkit-cli-struct-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "page.html"),
+            "<h1>Security</h1><p>Email jane@example.com</p><table><tr><th>Col</th></tr><tr><td>Val</td></tr></table>");
+        var outJsonl = Path.Combine(dir, "out.jsonl");
+        var summaryPath = Path.Combine(dir, "summary.json");
+
+        try
+        {
+            var code = await Cli.RunAsync(new[]
+            {
+                "scan", dir, "--redact", "--preserve-structure",
+                "--out", outJsonl, "--summary-json", summaryPath,
+            });
+            Assert.Equal(0, code);
+
+            var outText = File.ReadAllText(outJsonl);
+            Assert.Contains("# Security", outText);
+            Assert.Contains("| Col |", outText);
+            Assert.Contains("[EMAIL]", outText);
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(summaryPath));
+            var root = doc.RootElement;
+            Assert.Equal(1, root.GetProperty("filesScanned").GetInt32());
+            Assert.Equal(1, root.GetProperty("totalRedactions").GetInt32());
+            Assert.Equal(1, root.GetProperty("redactionsByCategory").GetProperty("Email").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Scan_extracts_outlook_msg_and_legacy_office_out_of_the_box()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "scrubkit-cli-ole-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var outJsonl = Path.Combine(dir, "out.jsonl");
+
+        File.WriteAllBytes(
+            Path.Combine(dir, "mail.msg"),
+            BuildMiniCompoundFile(
+                ("__substg1.0_0037001F", System.Text.Encoding.Unicode.GetBytes("CLI Msg Subject")),
+                ("__substg1.0_1000001F", System.Text.Encoding.Unicode.GetBytes("Contact jane@example.com today."))));
+
+        File.WriteAllBytes(
+            Path.Combine(dir, "deck.ppt"),
+            BuildMiniCompoundFile(("PowerPoint Document", BuildMiniPptDocument("Legacy slide content"))));
+
+        try
+        {
+            var code = await Cli.RunAsync(new[] { "scan", dir, "--redact", "--out", outJsonl });
+            Assert.Equal(0, code);
+
+            var lines = File.ReadAllLines(outJsonl);
+            Assert.Equal(2, lines.Length);
+
+            var joined = string.Join("\n", lines);
+            Assert.Contains("CLI Msg Subject", joined);
+            Assert.Contains("[EMAIL]", joined);
+            Assert.DoesNotContain("jane@example.com", joined);
+            Assert.Contains("Legacy slide content", joined);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static byte[] BuildMiniPptDocument(string asciiText)
+    {
+        var textBytes = System.Text.Encoding.ASCII.GetBytes(asciiText);
+        var atom = new byte[8 + textBytes.Length];
+        BitConverter.GetBytes((ushort)0x0000).CopyTo(atom, 0);
+        BitConverter.GetBytes((ushort)0x0FA8).CopyTo(atom, 2); // TextBytesAtom
+        BitConverter.GetBytes((uint)textBytes.Length).CopyTo(atom, 4);
+        textBytes.CopyTo(atom, 8);
+
+        var doc = new byte[8 + atom.Length];
+        BitConverter.GetBytes((ushort)0x000F).CopyTo(doc, 0); // container
+        BitConverter.GetBytes((ushort)0x03E8).CopyTo(doc, 2); // DocumentContainer
+        BitConverter.GetBytes((uint)atom.Length).CopyTo(doc, 4);
+        atom.CopyTo(doc, 8);
+        return doc;
+    }
+
+    private static byte[] BuildMiniCompoundFile(params (string Name, byte[] Data)[] streams)
+    {
+        const uint EndOfChain = 0xFFFFFFFE;
+        const uint FreeSect = 0xFFFFFFFF;
+        const uint NoStream = 0xFFFFFFFF;
+        const int Sector = 512;
+        const int MiniSector = 64;
+
+        using var mini = new MemoryStream();
+        var miniFat = new List<uint>();
+        var starts = new List<uint>();
+        foreach (var (_, data) in streams)
+        {
+            var sectors = Math.Max(1, (data.Length + MiniSector - 1) / MiniSector);
+            starts.Add((uint)miniFat.Count);
+            for (var i = 0; i < sectors; i++)
+                miniFat.Add(i == sectors - 1 ? EndOfChain : (uint)(miniFat.Count + 1));
+            mini.Write(data, 0, data.Length);
+            var pad = sectors * MiniSector - data.Length;
+            if (pad > 0) mini.Write(new byte[pad], 0, pad);
+        }
+        var miniStream = mini.ToArray();
+
+        var numEntries = streams.Length + 1;
+        var dirSectors = (numEntries + 3) / 4;
+        var dir = new byte[dirSectors * Sector];
+
+        var firstDir = 1u;
+        var firstMiniFat = firstDir + (uint)dirSectors;
+        var firstMiniStream = firstMiniFat + 1;
+        var miniStreamSectors = Math.Max(1, (miniStream.Length + Sector - 1) / Sector);
+
+        WriteDirEntry(dir, 0, "Root Entry", 5, firstMiniStream, (ulong)miniStream.Length);
+        for (var i = 0; i < streams.Length; i++)
+            WriteDirEntry(dir, i + 1, streams[i].Name, 2, starts[i], (ulong)streams[i].Data.Length);
+
+        var fat = new uint[Sector / 4];
+        for (var i = 0; i < fat.Length; i++) fat[i] = FreeSect;
+        fat[0] = 0xFFFFFFFD;
+        for (var i = 0; i < dirSectors; i++)
+            fat[firstDir + i] = i == dirSectors - 1 ? EndOfChain : firstDir + (uint)i + 1;
+        fat[firstMiniFat] = EndOfChain;
+        for (var i = 0; i < miniStreamSectors; i++)
+            fat[firstMiniStream + i] = i == miniStreamSectors - 1 ? EndOfChain : firstMiniStream + (uint)i + 1;
+
+        var miniFatSector = new uint[Sector / 4];
+        for (var i = 0; i < miniFatSector.Length; i++)
+            miniFatSector[i] = i < miniFat.Count ? miniFat[i] : FreeSect;
+
+        var header = new byte[Sector];
+        BitConverter.GetBytes(0xE11AB1A1E011CFD0UL).CopyTo(header, 0);
+        header[26] = 0x03; header[28] = 0xFE; header[29] = 0xFF;
+        header[30] = 0x09; header[32] = 0x06;
+        BitConverter.GetBytes(1u).CopyTo(header, 44);
+        BitConverter.GetBytes(firstDir).CopyTo(header, 48);
+        BitConverter.GetBytes(4096u).CopyTo(header, 56);
+        BitConverter.GetBytes(firstMiniFat).CopyTo(header, 60);
+        BitConverter.GetBytes(1u).CopyTo(header, 64);
+        BitConverter.GetBytes(EndOfChain).CopyTo(header, 68);
+        BitConverter.GetBytes(0u).CopyTo(header, 72);
+        BitConverter.GetBytes(0u).CopyTo(header, 76);
+        for (var i = 1; i < 109; i++)
+            BitConverter.GetBytes(FreeSect).CopyTo(header, 76 + i * 4);
+
+        using var file = new MemoryStream();
+        file.Write(header, 0, Sector);
+        WriteUints(file, fat);
+        file.Write(dir, 0, dir.Length);
+        WriteUints(file, miniFatSector);
+        var padded = new byte[miniStreamSectors * Sector];
+        Array.Copy(miniStream, padded, miniStream.Length);
+        file.Write(padded, 0, padded.Length);
+        return file.ToArray();
+
+        static void WriteDirEntry(byte[] d, int index, string name, byte type, uint start, ulong size)
+        {
+            var b = index * 128;
+            var nb = System.Text.Encoding.Unicode.GetBytes(name);
+            Array.Copy(nb, 0, d, b, nb.Length);
+            BitConverter.GetBytes((ushort)(nb.Length + 2)).CopyTo(d, b + 64);
+            d[b + 66] = type;
+            d[b + 67] = 1;
+            BitConverter.GetBytes(NoStream).CopyTo(d, b + 68);
+            BitConverter.GetBytes(NoStream).CopyTo(d, b + 72);
+            BitConverter.GetBytes(NoStream).CopyTo(d, b + 76);
+            BitConverter.GetBytes(start).CopyTo(d, b + 116);
+            BitConverter.GetBytes(size).CopyTo(d, b + 120);
+        }
+
+        static void WriteUints(Stream s, uint[] values)
+        {
+            foreach (var v in values) s.Write(BitConverter.GetBytes(v), 0, 4);
+        }
+    }
 }

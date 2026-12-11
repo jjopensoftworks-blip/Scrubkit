@@ -1,0 +1,47 @@
+<Project>
+
+  <!-- Post-compile Release IL & string obfuscation via Obfuscar.GlobalTool when packing hardened artifacts
+       (-p:EnableObfuscation=true). Keeps 100% public NuGet API compatibility (KeepPublicApi=true) while
+       obfuscating internal/private types, methods, fields, and string literals and stamping [SuppressIldasm]. -->
+  <Target Name="ObfuscateReleaseAssembly"
+          AfterTargets="CoreCompile"
+          BeforeTargets="CopyFilesToOutputDirectory;_CopyFilesMarkedCopyLocal;PrepareForPublish"
+          Inputs="@(IntermediateAssembly)"
+          Outputs="$(IntermediateOutputPath)Obfuscate.stamp"
+          Condition="'$(IsPackable)' != 'false' and '$(IncludeBuildOutput)' != 'false' and '$(Configuration)' == 'Release' and '$(EnableObfuscation)' == 'true' and '$(DesignTimeBuild)' != 'True' and '$(TargetFramework)' != ''">
+    <PropertyGroup>
+      <_ObfuscarExe Condition="'$(ObfuscarConsole)' != ''">$(ObfuscarConsole)</_ObfuscarExe>
+      <_ObfuscarExe Condition="'$(_ObfuscarExe)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('$(USERPROFILE)\.dotnet\tools\obfuscar.console.exe')">$(USERPROFILE)\.dotnet\tools\obfuscar.console.exe</_ObfuscarExe>
+      <_ObfuscarExe Condition="'$(_ObfuscarExe)' == '' and !$([MSBuild]::IsOSPlatform('Windows')) and Exists('$(HOME)/.dotnet/tools/obfuscar.console')">$(HOME)/.dotnet/tools/obfuscar.console</_ObfuscarExe>
+      <_ObfuscarExe Condition="'$(_ObfuscarExe)' == ''">obfuscar.console</_ObfuscarExe>
+
+      <_ObfInDir>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)').TrimEnd('\').TrimEnd('/'))</_ObfInDir>
+      <_ObfOutDir>$([System.IO.Path]::Combine('$(_ObfInDir)', 'obfuscated'))</_ObfOutDir>
+      <_ObfModule>$([System.IO.Path]::Combine('$(_ObfInDir)', '$(TargetFileName)'))</_ObfModule>
+      <_ObfOutModule>$([System.IO.Path]::Combine('$(_ObfOutDir)', '$(TargetFileName)'))</_ObfOutModule>
+      <_ObfCfg>$([System.IO.Path]::Combine('$(_ObfInDir)', 'obfuscar.resolved.xml'))</_ObfCfg>
+      <_ObfStamp>$([System.IO.Path]::Combine('$(_ObfInDir)', 'Obfuscate.stamp'))</_ObfStamp>
+      <_ObfTemplate>$(MSBuildThisFileDirectory)build/obfuscar.template.xml</_ObfTemplate>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_ObfRefDir Include="@(ReferencePath->'%(RootDir)%(Directory)')" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_ObfRefDir)">
+      <Output TaskParameter="Filtered" ItemName="_ObfUniqueRefDir" />
+    </RemoveDuplicates>
+
+    <PropertyGroup>
+      <_ObfSearchXml>  &lt;AssemblySearchPath path=&quot;$(_ObfInDir)&quot; /&gt;%0a@(_ObfUniqueRefDir->'  &lt;AssemblySearchPath path=&quot;%(Identity)&quot; /&gt;', '%0a')</_ObfSearchXml>
+      <_ObfRawXml>$([System.IO.File]::ReadAllText('$(_ObfTemplate)').Replace('__IN_PATH__', '$(_ObfInDir)').Replace('__OUT_PATH__', '$(_ObfOutDir)').Replace('__MODULE_FILE__', '$(_ObfModule)').Replace('__SEARCH_PATHS__', '$(_ObfSearchXml)'))</_ObfRawXml>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(_ObfOutDir)" />
+    <WriteLinesToFile File="$(_ObfCfg)" Lines="$([MSBuild]::Escape($(_ObfRawXml)))" Overwrite="true" Encoding="UTF-8" />
+    <Exec Command="&quot;$(_ObfuscarExe)&quot; -v:q &quot;$(_ObfCfg)&quot;" ConsoleToMSBuild="true" />
+    <Copy SourceFiles="$(_ObfOutModule)" DestinationFiles="@(IntermediateAssembly)" OverwriteReadOnlyFiles="true" />
+    <Delete Files="$(_ObfInDir)/$(AssemblyName).pdb" Condition="Exists('$(_ObfInDir)/$(AssemblyName).pdb')" />
+    <Touch Files="$(_ObfStamp)" AlwaysCreate="true" />
+  </Target>
+
+</Project>

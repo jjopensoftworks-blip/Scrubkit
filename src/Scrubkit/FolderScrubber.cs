@@ -34,8 +34,8 @@ public sealed class FolderScrubber
         // Registered add-ons first (can override), then the zero-dependency built-ins.
         _extractors = new List<IFileExtractor>(_options.Extractors)
         {
-            new OfficeExtractor(),
-            new HtmlExtractor(),
+            new OfficeExtractor(_options.PreserveStructure),
+            new HtmlExtractor(_options.PreserveStructure),
             new RtfExtractor(),
             new PlainTextExtractor(),
         };
@@ -295,7 +295,7 @@ public sealed class FolderScrubber
             catch (Exception e) { content = ExtractedContent.Empty; warnings.Add($"extract-failed: {e.GetType().Name}"); }
 
             meta = CopyDict(content.Metadata);
-            var t = Normalize(content.Text);
+            var t = _options.PreserveStructure ? NormalizeLines(content.Text) : Normalize(content.Text);
 
             if (_options.MaxTextLength > 0 && t.Length > _options.MaxTextLength)
             {
@@ -486,5 +486,71 @@ public sealed class FolderScrubber
         }
         return sb.ToString();
 #endif
+    }
+
+    /// <summary>
+    /// Normalizes horizontal whitespace within lines while preserving single line breaks and
+    /// collapsing multiple blank lines into clean <c>\n\n</c> paragraph breaks.
+    /// </summary>
+    public static string NormalizeLines(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s))
+            return "";
+
+        var sb = new System.Text.StringBuilder(s.Length);
+        var lineSb = new System.Text.StringBuilder();
+        int consecutiveNewlines = 0;
+
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (c == '\r')
+            {
+                if (i + 1 < s.Length && s[i + 1] == '\n') i++;
+                c = '\n';
+            }
+
+            if (c == '\n')
+            {
+                FlushLine(sb, lineSb, ref consecutiveNewlines);
+            }
+            else if (char.IsWhiteSpace(c))
+            {
+                if (lineSb.Length > 0 && lineSb[lineSb.Length - 1] != ' ')
+                    lineSb.Append(' ');
+            }
+            else
+            {
+                lineSb.Append(c);
+            }
+        }
+
+        FlushLine(sb, lineSb, ref consecutiveNewlines);
+        while (sb.Length > 0 && sb[sb.Length - 1] == '\n')
+            sb.Length--;
+
+        return sb.ToString();
+    }
+
+    private static void FlushLine(System.Text.StringBuilder sb, System.Text.StringBuilder lineSb, ref int consecutiveNewlines)
+    {
+        if (lineSb.Length > 0 && lineSb[lineSb.Length - 1] == ' ')
+            lineSb.Length--;
+
+        if (lineSb.Length == 0)
+        {
+            if (sb.Length > 0 && consecutiveNewlines < 2)
+            {
+                sb.Append('\n');
+                consecutiveNewlines++;
+            }
+        }
+        else
+        {
+            sb.Append(lineSb);
+            sb.Append('\n');
+            lineSb.Clear();
+            consecutiveNewlines = 1;
+        }
     }
 }

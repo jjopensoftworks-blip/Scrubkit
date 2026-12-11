@@ -54,8 +54,13 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: python3 build/coverage-gate.py --threshold 99 --dir ./coverage
 
-      - name: Pack (verify packaging succeeds)
-        run: dotnet pack --configuration Release --no-build --output ./artifacts
+      - name: Install Obfuscar
+        run: dotnet tool install --global Obfuscar.GlobalTool
+
+      - name: Pack (verify hardened Release packaging)
+        run: |
+          dotnet clean --configuration Release --verbosity quiet
+          dotnet pack --configuration Release -p:EnableObfuscation=true --no-restore --output ./artifacts
 
       - name: Upload packages
         if: matrix.os == 'ubuntu-latest'

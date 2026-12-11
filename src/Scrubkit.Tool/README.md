@@ -45,6 +45,8 @@ scrubkit scan ./docs --since state.txt --manifest state.txt --out delta.jsonl
 | `--preset <name>` | Built-in redaction preset: `secrets`, `pci`, `gdpr`, or `hipaa`. |
 | `--rules <file>` | JSON file of custom redaction rules + allow/deny/disable lists (implies `--redact`). Format below. |
 | `--fail-on-redaction` | Exit with code `2` if any PII or secret is redacted (CI/CD gate; implies `--redact` when no level is set). |
+| `--summary-json <file>` | Write a machine-readable JSON audit summary of scanned files, warnings, and per-category redaction counts. |
+| `--preserve-structure` | Preserve Markdown headings, paragraphs, and tables in Office, HTML, and text documents. |
 | `--no-recurse` | Only the top folder (default: recurse all nested). |
 | `--hash` | Compute a SHA-256 content hash per file. |
 | `--include <exts>` | Comma-separated extension filter, e.g. `--include .pdf,.docx`. |

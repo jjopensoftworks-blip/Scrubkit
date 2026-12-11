@@ -36,6 +36,7 @@
     <ProjectReference Include="..\Scrubkit.Email\Scrubkit.Email.csproj" />
     <ProjectReference Include="..\Scrubkit.OpenDocument\Scrubkit.OpenDocument.csproj" />
     <ProjectReference Include="..\Scrubkit.Epub\Scrubkit.Epub.csproj" />
+    <ProjectReference Include="..\Scrubkit.LegacyOffice\Scrubkit.LegacyOffice.csproj" />
     <ProjectReference Include="..\Scrubkit.Parquet\Scrubkit.Parquet.csproj" />
   </ItemGroup>
 

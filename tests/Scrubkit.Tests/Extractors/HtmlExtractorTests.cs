@@ -64,4 +64,33 @@ public class HtmlExtractorTests
         Extract("<p>plain</p>", out var content);
         Assert.Empty(content.Metadata);
     }
+
+    [Fact]
+    public void Preserve_structure_emits_markdown_headings_lists_breaks_and_tables()
+    {
+        const string html =
+            "<html><head><title>Structured</title></head><body>" +
+            "<h1>Main Title</h1><h3>   </h3>" +
+            "<p>Line 1<br/>Line 2</p>" +
+            "<ul><li>Item A</li><li>Item B</li></ul>" +
+            "<table><tr><th>Key</th><th>Value</th></tr><tr><td>X|Y</td><td>10</td></tr></table>" +
+            "<table></table>" +
+            "</body></html>";
+
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".html");
+        File.WriteAllText(path, html);
+        try
+        {
+            var content = new HtmlExtractor(preserveStructure: true).Extract(path);
+            Assert.Equal("Structured", content.Metadata["Title"]);
+            Assert.Contains("# Main Title", content.Text);
+            Assert.Contains("Line 1\nLine 2", content.Text);
+            Assert.Contains("- Item A\n- Item B", content.Text);
+            Assert.Contains("| Key | Value |\n| --- | --- |\n| X\\|Y | 10 |", content.Text);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

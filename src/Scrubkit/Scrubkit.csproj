@@ -18,8 +18,9 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-    <!-- IAsyncEnumerable support; net8.0 has it in the BCL. -->
+    <!-- IAsyncEnumerable and Span<T> support; net8.0+ has both in the BCL. -->
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
+    <PackageReference Include="System.Memory" />
   </ItemGroup>
 
 </Project>

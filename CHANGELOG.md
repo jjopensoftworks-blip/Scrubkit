@@ -7,6 +7,23 @@ can tell at a glance whether a release adds things or just fixes them. Versions 
 from Git tags via MinVer.
 -->
 
+## 2.6.0
+
+![Stable](https://img.shields.io/badge/release-Stable-2ea44f?style=flat-square) &nbsp; 🏷️ `v2.6.0` &nbsp;·&nbsp; 📅 2026-12-12
+
+&nbsp;
+
+---
+
+Structure-Preserving Markdown Extraction & CLI Audit Summary Reports — Added `ReadOptions.PreserveStructure` to retain headings, paragraphs, and Markdown tables across Office and HTML documents, plus `--summary-json` and complete `.msg` / Legacy Office support in `Scrubkit.Tool`.
+
+### 🚀 Features
+- **Structure-Preserving Markdown Extraction (`ReadOptions.PreserveStructure`)**: Opt-in mode that preserves paragraph breaks, `#`–`######` Markdown headings, slide/sheet headers, and `| col | col |` Markdown tables across `.docx`, `.xlsx`, `.pptx`, `.html`, and text files — feeding directly into `ChunkMode.MarkdownSections` and `ChunkMode.Paragraphs`.
+- **CLI Audit Summary Report (`--summary-json` & `--preserve-structure`)**: Added `--preserve-structure` and `--summary-json <file>` to `Scrubkit.Tool` (and inputs in `action.yml`) to emit machine-readable JSON summaries of scanned files, byte totals, warnings, and per-category redaction counts.
+
+### 🐛 Bug Fixes
+- **CLI Format Coverage (`Scrubkit.Tool`)**: Enabled Outlook `.msg` and Legacy Office (`.doc`, `.xls`, `.ppt`) extractors out of the box in `scrubkit scan`.
+
 ## 2.5.0
 
 ![Stable](https://img.shields.io/badge/release-Stable-2ea44f?style=flat-square) &nbsp; 🏷️ `v2.5.0` &nbsp;·&nbsp; 📅 2026-11-25
