@@ -8,17 +8,17 @@
   <ItemGroup>
     <!-- Runtime dependencies -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
-    <PackageVersion Include="MetadataExtractor" Version="2.9.3" />
+    <PackageVersion Include="MetadataExtractor" Version="2.10.0" />
     <!-- Parquet output add-on (Scrubkit.Parquet). -->
     <PackageVersion Include="Parquet.Net" Version="6.0.3" />
     <!-- IAsyncEnumerable + [EnumeratorCancellation] + Span<T> on netstandard2.0 (built in on net8.0+). -->
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.12" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
     <!-- DI integration package (AddScrubkit); Abstractions is the runtime dep, the full
          package is used by its test project for a concrete container. -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.5" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <!-- Microsoft.Extensions.AI integration (Scrubkit.Extensions.MicrosoftExtensionsAI) -->
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="9.5.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="9.5.0" />
@@ -39,7 +39,7 @@
 
   <ItemGroup>
     <!-- Test stack -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
