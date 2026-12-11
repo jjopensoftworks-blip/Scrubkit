@@ -8,6 +8,13 @@ updates:
       dotnet-dependencies:
         patterns:
           - "*"
+    # Keep Microsoft.Bcl.* and Microsoft.Extensions.* on 10.x LTS while net8.0 LTS is supported
+    # (11.0+ drops net8.0 support and emits MSBuild TFM warnings for net8.0 consumers).
+    ignore:
+      - dependency-name: "Microsoft.Bcl.*"
+        versions: [">= 11.0.0"]
+      - dependency-name: "Microsoft.Extensions.*"
+        versions: [">= 11.0.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
