@@ -2,8 +2,8 @@
 
 The **`scrubkit`** command-line tool — run [Scrubkit](https://www.nuget.org/packages/Scrubkit)
 from any shell or CI, no code required. Point it at a folder and it extracts text + metadata
-from PDFs (`Scrubkit.Pdf`), Office / OpenDocument / legacy binary Office, email (`.eml`/`.msg`), EPUB, and text / image EXIF (`Scrubkit.Images`) files out of the box, optionally redacts PII
-and secrets, and writes a **CSV / JSON / JSON Lines / Parquet** table. Everything runs on your
+from PDFs, Office / OpenDocument / legacy binary Office, email (`.eml`/`.msg`), EPUB, config/text, and image metadata files out of the box, optionally redacts PII
+and secrets, and writes a **CSV / JSON / JSON Lines / Parquet** table (plus optional JSON audit summaries and **SARIF 2.1.0** reports). Everything runs on your
 machine — **no network calls**. Multi-targets `net8.0` and `net10.0`.
 
 ## Install
@@ -46,10 +46,12 @@ scrubkit scan ./docs --since state.txt --manifest state.txt --out delta.jsonl
 | `--rules <file>` | JSON file of custom redaction rules + allow/deny/disable lists (implies `--redact`). Format below. |
 | `--fail-on-redaction` | Exit with code `2` if any PII or secret is redacted (CI/CD gate; implies `--redact` when no level is set). |
 | `--summary-json <file>` | Write a machine-readable JSON audit summary of scanned files, warnings, and per-category redaction counts. |
-| `--preserve-structure` | Preserve Markdown headings, paragraphs, and tables in Office, HTML, and text documents. |
+| `--sarif <file>` | Write a SARIF 2.1.0 report of redaction findings for GitHub Code Scanning / CI. |
+| `--preserve-structure` | Preserve Markdown headings, paragraphs, and tables across Office, OpenDocument, EPUB, PDF, HTML, and text documents. |
 | `--no-recurse` | Only the top folder (default: recurse all nested). |
 | `--hash` | Compute a SHA-256 content hash per file. |
 | `--include <exts>` | Comma-separated extension filter, e.g. `--include .pdf,.docx`. |
+| `--ext <exts>` | Additional file extensions to scan as plain text, e.g. `--ext .cs,.py,.env`. |
 | `--since <manifest>` | Incremental: only output files changed since `<manifest>` (a missing file = first run). Skips unchanged files. |
 | `--manifest <file>` | Write a manifest of this scan to `<file>` (for a later `--since`). |
 | `--max-files <n>` | Stop after `n` files (`0` = no limit). |

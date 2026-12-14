@@ -16,7 +16,7 @@ namespace Scrubkit;
 /// Attachments and embedded objects are skipped. Register it via
 /// <see cref="ReadOptions.Extractors"/>.
 /// </summary>
-public sealed class MsgExtractor : IFileExtractor
+public sealed class MsgExtractor : IStreamFileExtractor
 {
     // MAPI property IDs (the "PPPP" half of a __substg1.0_PPPPTTTT stream name).
     private const string Subject = "0037";
@@ -31,9 +31,19 @@ public sealed class MsgExtractor : IFileExtractor
     public bool CanHandle(string extension) => extension == ".msg";
 
     /// <inheritdoc/>
-    public ExtractedContent Extract(string path)
+    public ExtractedContent Extract(string path) => ExtractBytes(File.ReadAllBytes(path));
+
+    /// <inheritdoc/>
+    public ExtractedContent Extract(Stream stream, string extension, bool preserveStructure = false)
     {
-        var cf = new CompoundFile(File.ReadAllBytes(path));
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ExtractBytes(ms.ToArray());
+    }
+
+    private static ExtractedContent ExtractBytes(byte[] data)
+    {
+        var cf = new CompoundFile(data);
 
         var meta = new Dictionary<string, string>();
         Put(meta, "From", From(cf));

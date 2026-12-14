@@ -7,6 +7,22 @@ can tell at a glance whether a release adds things or just fixes them. Versions 
 from Git tags via MinVer.
 -->
 
+## 2.7.0
+
+![Stable](https://img.shields.io/badge/release-Stable-2ea44f?style=flat-square) &nbsp; 🏷️ `v2.7.0` &nbsp;·&nbsp; 📅 2026-12-14
+
+&nbsp;
+
+---
+
+Zero-Disk In-Memory Stream Extraction, Full Add-On Structure Parity & SARIF 2.1.0 Reports — Added `IStreamFileExtractor` for 100% memory-only stream ingestion, `IStructuredFileExtractor` bringing Markdown heading/table/page preservation to PDF, OpenDocument, and EPUB, `ReadOptions.ExtraTextExtensions` (`--ext`), and `--sarif` in `Scrubkit.Tool`.
+
+### 🚀 Features
+- **Zero-Disk In-Memory Stream Extraction (`IStreamFileExtractor`)**: `FolderScrubber.ReadFileAsync(Stream, string)` now processes streams 100% in memory with zero temporary disk writes across all built-in and official add-on extractors.
+- **Full Add-On Markdown Structure Parity (`IStructuredFileExtractor`)**: `ReadOptions.PreserveStructure` now preserves Markdown headings, tables, slide/sheet headers, and page sections across `Scrubkit.OpenDocument` (`.odt`/`.ods`/`.odp`), `Scrubkit.Epub` (`.epub`), and `Scrubkit.Pdf` (`.pdf`) alongside Office and HTML.
+- **Expanded Config/Code Scanning (`ReadOptions.ExtraTextExtensions` & `--ext`)**: Built-in plain-text extraction now covers `.yaml`, `.yml`, `.toml`, `.ini`, and `.tsv` out of the box, plus arbitrary source/config extensions via `ReadOptions.ExtraTextExtensions` and CLI `--ext`.
+- **SARIF 2.1.0 Code Scanning Output (`--sarif`)**: Added `--sarif <file>` to `Scrubkit.Tool` (and `sarif` input in `action.yml`) for GitHub Code Scanning / Security tab integration.
+
 ## 2.6.0
 
 ![Stable](https://img.shields.io/badge/release-Stable-2ea44f?style=flat-square) &nbsp; 🏷️ `v2.6.0` &nbsp;·&nbsp; 📅 2026-12-12

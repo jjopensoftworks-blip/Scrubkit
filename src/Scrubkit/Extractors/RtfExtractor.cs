@@ -11,7 +11,7 @@ namespace Scrubkit;
 /// <c>\'hh</c> and <c>\uN</c> escapes, and drops non-text destinations (font/colour
 /// tables, pictures, document metadata). Best-effort and hand-rolled — no dependency.
 /// </summary>
-public sealed class RtfExtractor : IFileExtractor
+public sealed class RtfExtractor : IStreamFileExtractor
 {
     // Destination groups whose contents are control data, not body text.
     private static readonly HashSet<string> IgnoredDestinations = new(StringComparer.Ordinal)
@@ -26,9 +26,16 @@ public sealed class RtfExtractor : IFileExtractor
 
     public bool CanHandle(string extension) => extension is ".rtf";
 
-    public ExtractedContent Extract(string path)
+    public ExtractedContent Extract(string path) => ParseRtf(File.ReadAllText(path));
+
+    public ExtractedContent Extract(Stream stream, string extension, bool preserveStructure = false)
     {
-        var rtf = File.ReadAllText(path);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+        return ParseRtf(reader.ReadToEnd());
+    }
+
+    private static ExtractedContent ParseRtf(string rtf)
+    {
         var sb = new StringBuilder(rtf.Length);
 
         int depth = 0;          // current group nesting

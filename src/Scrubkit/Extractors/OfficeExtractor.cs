@@ -8,7 +8,7 @@ using System.Xml.Linq;
 namespace Scrubkit;
 
 /// <summary>Text + core properties from OOXML Office files (.docx / .pptx / .xlsx).</summary>
-public sealed class OfficeExtractor : IFileExtractor
+public sealed class OfficeExtractor : IStructuredFileExtractor, IStreamFileExtractor
 {
     private static readonly XNamespace W  = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static readonly XNamespace A  = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -31,16 +31,28 @@ public sealed class OfficeExtractor : IFileExtractor
 
     public bool CanHandle(string extension) => extension is ".docx" or ".pptx" or ".xlsx";
 
-    public ExtractedContent Extract(string path)
+    public ExtractedContent Extract(string path) => Extract(path, _preserveStructure);
+
+    public ExtractedContent Extract(string path, bool preserveStructure)
     {
         using var zip = ZipFile.OpenRead(path);
+        return ExtractZip(zip, Path.GetExtension(path).ToLowerInvariant(), preserveStructure);
+    }
+
+    public ExtractedContent Extract(Stream stream, string extension, bool preserveStructure = false)
+    {
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        return ExtractZip(zip, extension.ToLowerInvariant(), preserveStructure || _preserveStructure);
+    }
+
+    private static ExtractedContent ExtractZip(ZipArchive zip, string ext, bool preserveStructure)
+    {
         var meta = CoreProps(zip);
-        var ext = Path.GetExtension(path).ToLowerInvariant();
         var text = ext switch
         {
-            ".docx" => _preserveStructure ? DocxStructured(zip) : Docx(zip),
-            ".pptx" => _preserveStructure ? PptxStructured(zip) : Pptx(zip),
-            ".xlsx" => _preserveStructure ? XlsxStructured(zip) : Xlsx(zip),
+            ".docx" => preserveStructure ? DocxStructured(zip) : Docx(zip),
+            ".pptx" => preserveStructure ? PptxStructured(zip) : Pptx(zip),
+            ".xlsx" => preserveStructure ? XlsxStructured(zip) : Xlsx(zip),
             _ => "",
         };
         return new ExtractedContent(meta, text);

@@ -161,4 +161,26 @@ public class EpubExtractorTests : IDisposable
         Assert.Contains("Delivered through the scrubber.", row.Text);
         Assert.Empty(row.Warnings);
     }
+
+    [Fact]
+    public async Task Structured_and_stream_extraction_preserves_markdown_headings_lists_and_tables()
+    {
+        var path = Epub("structured.epub", "Handbook", "Jane", new[]
+        {
+            ("c1", "ch1.xhtml", Xhtml(
+                "<h1>Chapter 1</h1><h3>   </h3><p>Intro<br/>line two.</p>" +
+                "<ul><li>Alpha</li><li>Beta</li></ul>" +
+                "<table><tr><th>Key</th><th>Val</th></tr><tr><td>A|1</td><td>B</td></tr></table>" +
+                "<table></table>")),
+        });
+
+        var scrubber = new FolderScrubber(new ReadOptions { PreserveStructure = true }.AddEpub());
+        using var stream = File.OpenRead(path);
+        var rec = await scrubber.ReadFileAsync(stream, "structured.epub");
+
+        Assert.Contains("# Chapter 1", rec.Text);
+        Assert.Contains("- Alpha", rec.Text);
+        Assert.Contains("| Key | Val |", rec.Text);
+        Assert.Contains("| A\\|1 | B |", rec.Text);
+    }
 }

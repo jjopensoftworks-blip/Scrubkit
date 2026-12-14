@@ -19,6 +19,7 @@ public class BucketsTests
     [InlineData(".xlsx", "Spreadsheet")]
     [InlineData(".xls", "Spreadsheet")]
     [InlineData(".csv", "Spreadsheet")]
+    [InlineData(".tsv", "Spreadsheet")]
     [InlineData(".ods", "Spreadsheet")]
     // Presentations
     [InlineData(".pptx", "Presentation")]
@@ -30,6 +31,10 @@ public class BucketsTests
     [InlineData(".log", "Text")]
     [InlineData(".json", "Text")]
     [InlineData(".xml", "Text")]
+    [InlineData(".yaml", "Text")]
+    [InlineData(".yml", "Text")]
+    [InlineData(".toml", "Text")]
+    [InlineData(".ini", "Text")]
     [InlineData(".html", "Text")]
     [InlineData(".htm", "Text")]
     // Email

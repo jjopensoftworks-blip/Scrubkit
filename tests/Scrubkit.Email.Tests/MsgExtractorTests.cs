@@ -102,6 +102,23 @@ public class MsgExtractorTests : IDisposable
         Assert.Empty(row.Warnings);
     }
 
+    [Fact]
+    public async Task Extracts_msg_directly_from_in_memory_stream()
+    {
+        var b = new MsgBuilder();
+        b.AddUnicode("0037", "Stream Msg");
+        b.AddUnicode("1000", "In-memory Outlook body.");
+        using var ms = new MemoryStream(b.Build());
+
+        var scrubber = new FolderScrubber(new ReadOptions().AddEmail());
+        var row = await scrubber.ReadFileAsync(ms, "inbox/stream.msg");
+
+        Assert.Equal("Email", row.TypeBucket);
+        Assert.Equal("Stream Msg", row.Metadata["Subject"]);
+        Assert.Contains("In-memory Outlook body.", row.Text);
+        Assert.Empty(row.Warnings);
+    }
+
     private string Write(string name, byte[] bytes)
     {
         var path = Path.Combine(_dir, name);

@@ -52,7 +52,7 @@
     <!-- Per-version highlights shown in the NuGet "Release Notes" box. Update this by hand
          each release (versions themselves are tag-driven via MinVer). Full history:
          https://github.com/jjopensoftworks-blip/Scrubkit/blob/main/CHANGELOG.md -->
-    <PackageReleaseNotes>2.6.0 — Structure-Preserving Markdown Extraction &amp; CLI Audit Summary JSON. Added ReadOptions.PreserveStructure (and --preserve-structure in Scrubkit.Tool) to preserve Markdown headings, paragraphs, and tables in Office and HTML documents for RAG chunking, plus --summary-json in Scrubkit.Tool for machine-readable CI/CD audit reports. Full changelog: https://github.com/jjopensoftworks-blip/Scrubkit/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>2.7.0 — Zero-Disk In-Memory Stream Extraction, Full Add-On Structure Parity &amp; SARIF 2.1.0 CI Output. Added IStreamFileExtractor for 100% in-memory Stream ingestion, IStructuredFileExtractor bringing Markdown heading/table/page preservation to PDF, OpenDocument, and EPUB, ReadOptions.ExtraTextExtensions (--ext), and --sarif in Scrubkit.Tool for GitHub Code Scanning. Full changelog: https://github.com/jjopensoftworks-blip/Scrubkit/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageTags>files;extraction;text-extraction;pdf;docx;office;text;metadata;offline;rag;ingestion;vector-database;semantic-kernel;text-chunking;offline-rag;document-parser;data-prep;secrets-detection;gpt-sanitize</PackageTags>
 
     <!-- Ship XML docs for IntelliSense without debug symbols (.pdb/.snupkg); version comes from Git tags via MinVer. -->

@@ -275,6 +275,21 @@ public class LegacyOfficeExtractorTests : IDisposable
         Assert.Empty(row.Warnings);
     }
 
+    [Fact]
+    public async Task Extracts_legacy_office_directly_from_in_memory_stream()
+    {
+        var b = new OleBuilder();
+        b.Add("PowerPoint Document", Ppt.Document(Ppt.TextBytesAtom("In-memory legacy deck.")));
+        using var ms = new MemoryStream(b.Build());
+
+        var scrubber = new FolderScrubber(new ReadOptions().AddLegacyOffice());
+        var row = await scrubber.ReadFileAsync(ms, "slides/stream.ppt");
+
+        Assert.Equal("Presentation", row.TypeBucket);
+        Assert.Contains("In-memory legacy deck.", row.Text);
+        Assert.Empty(row.Warnings);
+    }
+
     private string Write(string name, byte[] bytes)
     {
         var path = Path.Combine(_dir, name);

@@ -13,11 +13,13 @@ public static class Buckets
     public static string For(string ext) => ext switch
     {
         ".pdf" or ".doc" or ".docx" or ".rtf" or ".odt" or ".epub" => "Document",
-        ".xlsx" or ".xls" or ".csv" or ".ods"                     => "Spreadsheet",
-        ".pptx" or ".ppt" or ".odp"                               => "Presentation",
-        ".txt" or ".md" or ".log" or ".json" or ".xml" or ".html" or ".htm" => "Text",
-        ".eml" or ".msg"                                          => "Email",
-        _ when ImageExts.Contains(ext)                            => "Image",
-        _                                                         => "Other",
+        ".xlsx" or ".xls" or ".csv" or ".tsv" or ".ods"            => "Spreadsheet",
+        ".pptx" or ".ppt" or ".odp"                                => "Presentation",
+        ".txt" or ".md" or ".log" or ".json" or ".xml"
+               or ".yaml" or ".yml" or ".toml" or ".ini"
+               or ".html" or ".htm"                                => "Text",
+        ".eml" or ".msg"                                           => "Email",
+        _ when ImageExts.Contains(ext)                             => "Image",
+        _                                                          => "Other",
     };
 }

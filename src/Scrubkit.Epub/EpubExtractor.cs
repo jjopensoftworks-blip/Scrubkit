@@ -1,5 +1,6 @@
 // Copyright © 2026 jjopensoftworks-blip
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
@@ -12,26 +13,36 @@ namespace Scrubkit;
 /// Reads <c>.epub</c> e-books. An EPUB is a zip: <c>META-INF/container.xml</c> points at the
 /// OPF package file, whose <c>&lt;metadata&gt;</c> holds the book's properties and whose
 /// <c>&lt;spine&gt;</c> lists the XHTML content documents in reading order.
-///
-/// This reads the title/author/subject into metadata and concatenates the spine's text
-/// (tags stripped) into <see cref="ExtractedContent.Text"/> — best-effort and fully offline,
-/// using only the BCL, so it needs no dependencies beyond <c>Scrubkit.Abstractions</c>.
-/// Register it via <see cref="ReadOptions.Extractors"/>.
 /// </summary>
-public sealed class EpubExtractor : IFileExtractor
+public sealed class EpubExtractor : IStructuredFileExtractor, IStreamFileExtractor
 {
     private static readonly XNamespace Container = "urn:oasis:names:tc:opendocument:xmlns:container";
     private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
     private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
+    private static readonly TimeSpan RxTimeout = TimeSpan.FromSeconds(1);
 
     /// <inheritdoc/>
     public bool CanHandle(string extension) => extension == ".epub";
 
     /// <inheritdoc/>
-    public ExtractedContent Extract(string path)
+    public ExtractedContent Extract(string path) => Extract(path, preserveStructure: false);
+
+    /// <inheritdoc/>
+    public ExtractedContent Extract(string path, bool preserveStructure)
     {
         using var zip = ZipFile.OpenRead(path);
+        return ExtractZip(zip, preserveStructure);
+    }
 
+    /// <inheritdoc/>
+    public ExtractedContent Extract(Stream stream, string extension, bool preserveStructure = false)
+    {
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        return ExtractZip(zip, preserveStructure);
+    }
+
+    private static ExtractedContent ExtractZip(ZipArchive zip, bool preserveStructure)
+    {
         var opfPath = OpfPath(zip);
         if (opfPath is null) return ExtractedContent.Empty;
 
@@ -41,10 +52,9 @@ public sealed class EpubExtractor : IFileExtractor
         XDocument opf;
         using (var s = opfEntry.Open()) opf = XDocument.Load(s);
 
-        return new ExtractedContent(Meta(opf), Content(zip, opf, ZipDir(opfPath)));
+        return new ExtractedContent(Meta(opf), Content(zip, opf, ZipDir(opfPath), preserveStructure));
     }
 
-    // META-INF/container.xml -> the OPF package path (relative to the zip root).
     private static string? OpfPath(ZipArchive zip)
     {
         var entry = zip.GetEntry("META-INF/container.xml");
@@ -64,9 +74,7 @@ public sealed class EpubExtractor : IFileExtractor
         return meta;
     }
 
-    // Walk the spine (reading order), resolve each itemref -> manifest href -> zip entry,
-    // strip the XHTML to text, and join.
-    private static string Content(ZipArchive zip, XDocument opf, string baseDir)
+    private static string Content(ZipArchive zip, XDocument opf, string baseDir, bool preserveStructure)
     {
         var manifest = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var item in opf.Descendants(Opf + "item"))
@@ -86,29 +94,48 @@ public sealed class EpubExtractor : IFileExtractor
             if (entry is null) continue;
 
             using var reader = new StreamReader(entry.Open());
-            var text = HtmlToText(reader.ReadToEnd());
-            if (text.Length > 0) sb.Append(text).Append('\n');
+            var rawHtml = reader.ReadToEnd();
+            var text = preserveStructure ? HtmlToMarkdown(rawHtml) : HtmlToText(rawHtml);
+            if (text.Length > 0)
+            {
+                sb.Append(text).Append(preserveStructure ? "\n\n" : "\n");
+            }
         }
         return sb.ToString().Trim();
     }
 
-    // ---- XHTML -> text (best-effort, dependency-free) -----------------------
+    // ---- XHTML -> text / Markdown (best-effort, dependency-free) ------------
 
     private static readonly Regex ScriptStyle =
-        new(@"<(script|style)\b[^>]*>.*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+        new(@"<(script|style|title)\b[^>]*>.*?</\1\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled, RxTimeout);
     private static readonly Regex BlockTag =
-        new(@"</?(?:p|div|h[1-6]|li|tr|br|blockquote|section)\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex AnyTag = new("<[^>]+>", RegexOptions.Compiled);
-    private static readonly Regex HSpace = new(@"[ \t\f\v]+", RegexOptions.Compiled);
-    private static readonly Regex PaddedNewline = new(@" *\n *", RegexOptions.Compiled);
-    private static readonly Regex ManyNewlines = new(@"\n{2,}", RegexOptions.Compiled);
+        new(@"</?(?:p|div|h[1-6]|li|tr|br|blockquote|section)\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex TableBlock =
+        new(@"<table\b[^>]*>(.*?)</table\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex RowBlock =
+        new(@"<tr\b[^>]*>(.*?)</tr\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex CellBlock =
+        new(@"<t[hd]\b[^>]*>(.*?)</t[hd]\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex HeadingBlock =
+        new(@"<h([1-6])\b[^>]*>(.*?)</h\1\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex ListItemOpen =
+        new(@"<li\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex BrTag =
+        new(@"<br\s*/?>", RegexOptions.IgnoreCase | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex BlockClose =
+        new(@"</(?:p|div|section|article|blockquote|ul|ol|header|footer|main)\s*>", RegexOptions.IgnoreCase | RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex AnyTag = new("<[^>]+>", RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex HSpace = new(@"[ \t\f\v]+", RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex PaddedNewline = new(@" *\n *", RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex ManyNewlines = new(@"\n{2,}", RegexOptions.Compiled, RxTimeout);
+    private static readonly Regex TripleNewlines = new(@"\n{3,}", RegexOptions.Compiled, RxTimeout);
 
     private static string HtmlToText(string html)
     {
         html = ScriptStyle.Replace(html, " ");
-        html = BlockTag.Replace(html, "\n");   // block boundaries become line breaks
-        html = AnyTag.Replace(html, " ");       // drop the rest of the markup
-        html = WebUtility.HtmlDecode(html);     // &amp; &nbsp; &#233; ... -> characters
+        html = BlockTag.Replace(html, "\n");
+        html = AnyTag.Replace(html, " ");
+        html = WebUtility.HtmlDecode(html);
 
         html = HSpace.Replace(html, " ");
         html = PaddedNewline.Replace(html, "\n");
@@ -116,17 +143,72 @@ public sealed class EpubExtractor : IFileExtractor
         return html.Trim();
     }
 
+    private static string HtmlToMarkdown(string html)
+    {
+        var text = ScriptStyle.Replace(html, " ");
+        text = TableBlock.Replace(text, m => RenderTable(m.Groups[1].Value));
+        text = HeadingBlock.Replace(text, m =>
+        {
+            int level = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            var h = CleanInline(WebUtility.HtmlDecode(AnyTag.Replace(m.Groups[2].Value, " ")));
+            return h.Length == 0 ? "\n\n" : $"\n\n{new string('#', level)} {h}\n\n";
+        });
+        text = ListItemOpen.Replace(text, "\n- ");
+        text = BrTag.Replace(text, "\n");
+        text = BlockClose.Replace(text, "\n\n");
+        text = AnyTag.Replace(text, " ");
+        text = WebUtility.HtmlDecode(text).Replace("\r\n", "\n").Replace('\r', '\n');
+        text = HSpace.Replace(text, " ");
+        text = PaddedNewline.Replace(text, "\n");
+        text = TripleNewlines.Replace(text, "\n\n");
+        return text.Trim();
+    }
+
+    private static string RenderTable(string innerHtml)
+    {
+        var rows = new List<List<string>>();
+        foreach (Match rm in RowBlock.Matches(innerHtml))
+        {
+            var cells = new List<string>();
+            foreach (Match cm in CellBlock.Matches(rm.Groups[1].Value))
+            {
+                var cell = CleanInline(WebUtility.HtmlDecode(AnyTag.Replace(cm.Groups[1].Value, " "))).Replace("|", "\\|");
+                cells.Add(cell);
+            }
+            if (cells.Count > 0) rows.Add(cells);
+        }
+        if (rows.Count == 0) return "\n\n";
+
+        int cols = rows.Max(r => r.Count);
+        var sb = new StringBuilder("\n\n");
+        for (int r = 0; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            sb.Append('|');
+            for (int c = 0; c < cols; c++)
+                sb.Append(' ').Append(c < row.Count ? row[c] : "").Append(" |");
+            sb.Append('\n');
+            if (r == 0)
+            {
+                sb.Append('|');
+                for (int c = 0; c < cols; c++) sb.Append(" --- |");
+                sb.Append('\n');
+            }
+        }
+        sb.Append('\n');
+        return sb.ToString();
+    }
+
+    private static string CleanInline(string s) => HSpace.Replace(s.Replace('\r', ' ').Replace('\n', ' '), " ").Trim();
+
     // ---- zip path helpers ---------------------------------------------------
 
-    // Directory portion of a zip entry path ("OEBPS/content.opf" -> "OEBPS", "book.opf" -> "").
     private static string ZipDir(string entryPath)
     {
         var slash = entryPath.LastIndexOf('/');
         return slash < 0 ? "" : entryPath.Substring(0, slash);
     }
 
-    // Resolve an href (relative to the OPF's folder) to a zip entry path, decoding %-escapes,
-    // dropping any #fragment, and collapsing ./ and ../ segments.
     private static string CombineZipPath(string baseDir, string href)
     {
         href = Uri.UnescapeDataString(href);

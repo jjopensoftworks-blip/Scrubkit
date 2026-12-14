@@ -103,11 +103,13 @@ internal static class Cli
         if (opts.MaxBytes is { } mb) readOptions.MaxBytesPerFile = mb;
         if (opts.MaxText is { } mt) readOptions.MaxTextLength = mt;
         foreach (var ext in opts.Include) readOptions.IncludeExtensions.Add(ext);
+        foreach (var ext in opts.ExtraExtensions) readOptions.ExtraTextExtensions.Add(ext);
 
-        // Never let the scan ingest its own output / manifest / summary if written inside the folder.
+        // Never let the scan ingest its own output / manifest / summary / SARIF if written inside the folder.
         if (opts.Out is not null) readOptions.ExcludePaths.Add(opts.Out);
         if (opts.Manifest is not null) readOptions.ExcludePaths.Add(opts.Manifest);
         if (opts.SummaryJson is not null) readOptions.ExcludePaths.Add(opts.SummaryJson);
+        if (opts.Sarif is not null) readOptions.ExcludePaths.Add(opts.Sarif);
 
         // Register every add-on extractor so the CLI handles the whole format family.
         readOptions.AddPdf()
@@ -164,6 +166,10 @@ internal static class Cli
             {
                 WriteSummaryJson(opts.SummaryJson, records, removed);
             }
+            if (opts.Sarif is not null)
+            {
+                WriteSarif(opts.Sarif, opts.Folder!, records);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -180,7 +186,8 @@ internal static class Cli
             (opts.Since is null ? "" : $", {removed} removed") +
             (opts.Out is null ? "." : $" → {opts.Out}.") +
             (opts.Manifest is not null ? $" Manifest → {opts.Manifest}." : "") +
-            (opts.SummaryJson is not null ? $" Summary → {opts.SummaryJson}." : ""));
+            (opts.SummaryJson is not null ? $" Summary → {opts.SummaryJson}." : "") +
+            (opts.Sarif is not null ? $" SARIF → {opts.Sarif}." : ""));
         return opts.FailOnRedaction && redactionTotal > 0 ? 2 : 0;
     }
 
@@ -235,6 +242,110 @@ internal static class Cli
 
         [JsonPropertyName("redactionsByCategory")]
         public SortedDictionary<string, int> RedactionsByCategory { get; set; } = new(StringComparer.Ordinal);
+    }
+
+    private static void WriteSarif(string path, string rootFolder, IReadOnlyList<FileRecord> records)
+    {
+        var categories = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var r in records)
+            foreach (var kv in r.Redactions)
+                if (kv.Value > 0) categories.Add(kv.Key);
+
+        string fullRoot;
+        try { fullRoot = Path.GetFullPath(rootFolder); } catch { fullRoot = rootFolder; }
+
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var w = new Utf8JsonWriter(fs, new JsonWriterOptions { Indented = true });
+
+        w.WriteStartObject();
+        w.WriteString("$schema", "https://json.schemastore.org/sarif-2.1.0.json");
+        w.WriteString("version", "2.1.0");
+        w.WriteStartArray("runs");
+        w.WriteStartObject();
+
+        w.WriteStartObject("tool");
+        w.WriteStartObject("driver");
+        w.WriteString("name", "Scrubkit");
+        w.WriteString("informationUri", "https://jjopensoftworks-blip.github.io/Scrubkit/");
+        w.WriteString("version", CleanSemVer(Version()));
+        w.WriteStartArray("rules");
+        foreach (var cat in categories)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", "SCRUBKIT/" + cat);
+            w.WriteString("name", cat);
+            w.WriteStartObject("shortDescription");
+            w.WriteString("text", $"Sensitive {cat} value detected.");
+            w.WriteEndObject();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+        w.WriteEndObject();
+
+        w.WriteStartArray("results");
+        foreach (var r in records)
+        {
+            if (r.Redactions.Count == 0) continue;
+            var uri = ToRelativeUri(fullRoot, r.Path);
+            foreach (var kv in r.Redactions.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                if (kv.Value <= 0) continue;
+                w.WriteStartObject();
+                w.WriteString("ruleId", "SCRUBKIT/" + kv.Key);
+                w.WriteString("level", IsSecretCategory(kv.Key) ? "error" : "warning");
+                w.WriteStartObject("message");
+                w.WriteString("text", $"Redacted {kv.Value} {kv.Key} value(s) in '{uri}'.");
+                w.WriteEndObject();
+                w.WriteStartArray("locations");
+                w.WriteStartObject();
+                w.WriteStartObject("physicalLocation");
+                w.WriteStartObject("artifactLocation");
+                w.WriteString("uri", uri);
+                w.WriteString("uriBaseId", "%SRCROOT%");
+                w.WriteEndObject();
+                w.WriteStartObject("region");
+                w.WriteNumber("startLine", 1);
+                w.WriteEndObject();
+                w.WriteEndObject();
+                w.WriteEndObject();
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+        }
+        w.WriteEndArray();
+
+        w.WriteEndObject();
+        w.WriteEndArray();
+        w.WriteEndObject();
+        w.Flush();
+        fs.WriteByte((byte)'\n');
+    }
+
+    private static bool IsSecretCategory(string category) =>
+        category is RedactionCategories.PrivateKey
+            or RedactionCategories.ApiKey
+            or RedactionCategories.Jwt
+            or RedactionCategories.ConnectionString
+            or RedactionCategories.Secret;
+
+    private static string CleanSemVer(string v)
+    {
+        var plus = v.IndexOf('+');
+        return plus >= 0 ? v[..plus] : v;
+    }
+
+    private static string ToRelativeUri(string fullRoot, string filePath)
+    {
+        try
+        {
+            var rel = Path.GetRelativePath(fullRoot, Path.GetFullPath(filePath)).Replace('\\', '/');
+            return rel.StartsWith("./", StringComparison.Ordinal) ? rel[2..] : rel;
+        }
+        catch
+        {
+            return filePath.Replace('\\', '/');
+        }
     }
 
     // Load the baseline manifest for an incremental run. A missing file is not an error — it
@@ -359,10 +470,12 @@ OPTIONS
   --fail-on-redaction   Exit with code 2 if any PII or secret is redacted (CI/CD gate;
                         implies --redact when no level is set).
   --summary-json <file> Write a machine-readable JSON audit summary of scan & redaction counts.
-  --preserve-structure  Preserve Markdown headings, paragraphs, and tables in Office/HTML/text.
+  --sarif <file>        Write a SARIF 2.1.0 report of redaction findings for Code Scanning / CI.
+  --preserve-structure  Preserve Markdown headings, paragraphs, and tables across Office/ODF/EPUB/PDF/HTML/text.
   --no-recurse          Only the top folder (default: recurse all nested folders).
   --hash                Compute a SHA-256 content hash per file.
   --include <exts>      Comma-separated extension filter, e.g. --include .pdf,.docx
+  --ext <exts>          Additional file extensions to read as plain text, e.g. --ext .cs,.py,.env
   --since <manifest>    Incremental scan: only output files changed since <manifest>
                         (a missing file = first run). Skips unchanged files.
   --manifest <file>     Write a manifest of this scan to <file> (for a later --since).
@@ -403,7 +516,9 @@ internal sealed class Options
     public bool FailOnRedaction { get; private set; }
     public bool PreserveStructure { get; private set; }
     public string? SummaryJson { get; private set; }
+    public string? Sarif { get; private set; }
     public List<string> Include { get; } = new();
+    public List<string> ExtraExtensions { get; } = new();
     public int? MaxFiles { get; private set; }
     public long? MaxBytes { get; private set; }
     public int? MaxText { get; private set; }
@@ -467,9 +582,16 @@ internal sealed class Options
                 case "--summary-json":
                     opts.SummaryJson = Value(key, inlineValue, args, ref i);
                     break;
+                case "--sarif":
+                    opts.Sarif = Value(key, inlineValue, args, ref i);
+                    break;
                 case "--include":
                     foreach (var ext in Value(key, inlineValue, args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         opts.Include.Add(ext);
+                    break;
+                case "--ext":
+                    foreach (var ext in Value(key, inlineValue, args, ref i).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        opts.ExtraExtensions.Add(ext);
                     break;
                 case "--max-files":
                     opts.MaxFiles = ParseInt(key, Value(key, inlineValue, args, ref i));

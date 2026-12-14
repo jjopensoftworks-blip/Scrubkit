@@ -159,6 +159,67 @@ public class OpenDocumentExtractorTests : IDisposable
         Assert.Empty(row.Warnings);
     }
 
+    [Fact]
+    public async Task Structured_and_stream_extraction_formats_odt_ods_and_odp_as_markdown()
+    {
+        var odtXml =
+            $"<office:document-content xmlns:office=\"{OfficeNs}\" xmlns:text=\"{TextNs}\" xmlns:table=\"{TableNs}\">" +
+            "<office:body><office:text>" +
+            "<text:h text:outline-level=\"1\">Overview</text:h>" +
+            "<text:h text:outline-level=\"2\">   </text:h>" +
+            "<text:section><text:p>Intro paragraph.</text:p></text:section>" +
+            "<text:list><text:list-item><text:p>First bullet</text:p></text:list-item></text:list>" +
+            "<table:table>" +
+            "<table:table-row><table:table-cell><text:p>Col|A</text:p></table:table-cell><table:table-cell><text:p>ColB</text:p></table:table-cell></table:table-row>" +
+            "<table:table-row><table:table-cell table:number-columns-repeated=\"2\"><text:p>Dup</text:p></table:table-cell><table:table-cell table:number-columns-repeated=\"100\"/></table:table-row>" +
+            "</table:table>" +
+            "</office:text></office:body></office:document-content>";
+        var odtPath = Odf("struct.odt", odtXml);
+
+        var odsXml =
+            $"<office:document-content xmlns:office=\"{OfficeNs}\" xmlns:text=\"{TextNs}\" xmlns:table=\"{TableNs}\">" +
+            "<office:body><office:spreadsheet>" +
+            "<table:table table:name=\"Q4 Budget\">" +
+            "<table:table-row><table:table-cell><text:p>Item</text:p></table:table-cell><table:table-cell><text:p>Cost</text:p></table:table-cell></table:table-row>" +
+            "<table:table-row><table:table-cell><text:p>Cloud</text:p></table:table-cell><table:table-cell><text:p>500</text:p></table:table-cell></table:table-row>" +
+            "</table:table>" +
+            "<table:table><table:table-row><table:table-cell/></table:table-row></table:table>" +
+            "</office:spreadsheet></office:body></office:document-content>";
+        var odsPath = Odf("struct.ods", odsXml);
+
+        var odpXml =
+            $"<office:document-content xmlns:office=\"{OfficeNs}\" xmlns:text=\"{TextNs}\" xmlns:draw=\"{DrawNs}\">" +
+            "<office:body><office:presentation>" +
+            "<draw:page><draw:frame><draw:text-box><text:p>Deck Title</text:p></draw:text-box></draw:frame></draw:page>" +
+            "<draw:page/>" +
+            "</office:presentation></office:body></office:document-content>";
+        var odpPath = Odf("struct.odp", odpXml);
+
+        var scrubber = new FolderScrubber(new ReadOptions { PreserveStructure = true }.AddOpenDocument());
+
+        using var odtStream = File.OpenRead(odtPath);
+        var odtRec = await scrubber.ReadFileAsync(odtStream, "struct.odt");
+        Assert.Contains("# Overview", odtRec.Text);
+        Assert.Contains("Intro paragraph.", odtRec.Text);
+        Assert.Contains("- First bullet", odtRec.Text);
+        Assert.Contains("| Col\\|A | ColB |", odtRec.Text);
+        Assert.Contains("| Dup | Dup |", odtRec.Text);
+
+        var odsRec = await scrubber.ReadFileAsync(odsPath);
+        Assert.Contains("## Q4 Budget", odsRec.Text);
+        Assert.Contains("| Item | Cost |", odsRec.Text);
+
+        var odpRec = await scrubber.ReadFileAsync(odpPath);
+        Assert.Contains("## Slide 1", odpRec.Text);
+        Assert.Contains("Deck Title", odpRec.Text);
+
+        // Missing content.xml in structured mode returns empty
+        var emptyPath = Path.Combine(_dir, "empty-struct.odt");
+        using (var zip = ZipFile.Open(emptyPath, ZipArchiveMode.Create))
+            WriteEntry(zip, "junk.txt", "none");
+        Assert.Equal("", new OpenDocumentExtractor().Extract(emptyPath, preserveStructure: true).Text);
+    }
+
     private static int CountOccurrences(string haystack, string needle)
     {
         var count = 0;
