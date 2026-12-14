@@ -37,7 +37,7 @@ public sealed class FolderScrubber
             new OfficeExtractor(_options.PreserveStructure),
             new HtmlExtractor(_options.PreserveStructure),
             new RtfExtractor(),
-            new PlainTextExtractor(),
+            new PlainTextExtractor(_options.ExtraTextExtensions),
         };
 
         // Normalize the exclusion set to full paths once, so a run never ingests its own output.
@@ -78,7 +78,18 @@ public sealed class FolderScrubber
         if (string.IsNullOrWhiteSpace(fileName))
             throw new ArgumentException("File name is required.", nameof(fileName));
 
-        var ext = Path.GetExtension(fileName);
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        var extractor = ExtractorFor(ext);
+
+        // Zero-disk fast path whenever the matched extractor supports streams (or no extractor matches).
+        if (extractor is null or IStreamFileExtractor)
+        {
+            using var buffer = new MemoryStream();
+            await content.CopyToAsync(buffer, 81920, ct).ConfigureAwait(false);
+            return ReadStreamInMemory(buffer, fileName, ext, extractor as IStreamFileExtractor);
+        }
+
+        // Legacy fallback for custom third-party IFileExtractor implementations that require a disk path.
         var tempPath = Path.Combine(Path.GetTempPath(), $"scrubkit-{Guid.NewGuid():N}{ext}");
         try
         {
@@ -93,6 +104,71 @@ public sealed class FolderScrubber
         {
             try { File.Delete(tempPath); } catch { /* best-effort cleanup */ }
         }
+    }
+
+    private FileRecord ReadStreamInMemory(MemoryStream buffer, string logicalPath, string ext, IStreamFileExtractor? extractor)
+    {
+        var bucket = Buckets.For(ext);
+        var name = Path.GetFileName(logicalPath);
+        var folder = Path.GetFileName(Path.GetDirectoryName(logicalPath)) ?? "";
+        long size = buffer.Length;
+        DateTime modified = DateTime.UtcNow;
+        var warnings = new List<string>();
+        bool tooBig = _options.MaxBytesPerFile > 0 && size > _options.MaxBytesPerFile;
+
+        string? contentHash = null;
+        if (_options.ComputeContentHash && !tooBig)
+        {
+            buffer.Position = 0;
+            contentHash = Sha256Hex(buffer);
+        }
+
+        var meta = new Dictionary<string, string>();
+        var text = "";
+        var redactions = new Dictionary<string, int>();
+
+        if (extractor is null)
+        {
+            // Unknown type: metadata-only row, no content.
+        }
+        else if (tooBig)
+        {
+            warnings.Add($"skipped-content: {size} bytes over limit");
+        }
+        else
+        {
+            ExtractedContent extracted;
+            try
+            {
+                buffer.Position = 0;
+                extracted = extractor.Extract(buffer, ext, _options.PreserveStructure);
+            }
+            catch (Exception e)
+            {
+                extracted = ExtractedContent.Empty;
+                warnings.Add($"extract-failed: {e.GetType().Name}");
+            }
+
+            (meta, text, redactions) = FinalizeContent(extracted, warnings);
+        }
+
+        Emit(logicalPath, bucket, text, warnings);
+
+        return new FileRecord
+        {
+            Path = logicalPath,
+            Name = name,
+            Extension = ext,
+            Folder = folder,
+            SizeBytes = size,
+            Modified = modified,
+            TypeBucket = bucket,
+            Metadata = meta,
+            Text = text,
+            Redactions = redactions,
+            Warnings = warnings,
+            ContentHash = contentHash,
+        };
     }
 
     /// <summary>
@@ -291,37 +367,15 @@ public sealed class FolderScrubber
         else
         {
             ExtractedContent content;
-            try { content = extractor.Extract(path); }
+            try
+            {
+                content = extractor is IStructuredFileExtractor structured
+                    ? structured.Extract(path, _options.PreserveStructure)
+                    : extractor.Extract(path);
+            }
             catch (Exception e) { content = ExtractedContent.Empty; warnings.Add($"extract-failed: {e.GetType().Name}"); }
 
-            meta = CopyDict(content.Metadata);
-            var t = _options.PreserveStructure ? NormalizeLines(content.Text) : Normalize(content.Text);
-
-            if (_options.MaxTextLength > 0 && t.Length > _options.MaxTextLength)
-            {
-                t = t[.._options.MaxTextLength];
-                warnings.Add("text-clipped");
-            }
-
-            text = t;
-
-            // Redaction runs only when the caller opted in (see the constructor).
-            if (_redactor is not null)
-            {
-                var red = _redactor.Redact(t);
-                text = red.Text;
-                redactions = CopyDict(red.Counts);
-
-                // Metadata can carry the same values (authors, subjects) — redact it too.
-                var keys = meta.Keys.ToArray();
-                foreach (var key in keys)
-                {
-                    var mr = _redactor.Redact(meta[key]);
-                    meta[key] = mr.Text;
-                    foreach (var kv in mr.Counts)
-                        redactions[kv.Key] = redactions.GetValueOrDefault(kv.Key) + kv.Value;
-                }
-            }
+            (meta, text, redactions) = FinalizeContent(content, warnings);
         }
 
         Emit(logicalPath, bucket, text, warnings);
@@ -341,6 +395,42 @@ public sealed class FolderScrubber
             Warnings = warnings,
             ContentHash = contentHash,
         };
+    }
+
+    private (Dictionary<string, string> Meta, string Text, Dictionary<string, int> Redactions) FinalizeContent(
+        ExtractedContent content, List<string> warnings)
+    {
+        var meta = CopyDict(content.Metadata);
+        var redactions = new Dictionary<string, int>();
+        var t = _options.PreserveStructure ? NormalizeLines(content.Text) : Normalize(content.Text);
+
+        if (_options.MaxTextLength > 0 && t.Length > _options.MaxTextLength)
+        {
+            t = t[.._options.MaxTextLength];
+            warnings.Add("text-clipped");
+        }
+
+        var text = t;
+
+        // Redaction runs only when the caller opted in (see the constructor).
+        if (_redactor is not null)
+        {
+            var red = _redactor.Redact(t);
+            text = red.Text;
+            redactions = CopyDict(red.Counts);
+
+            // Metadata can carry the same values (authors, subjects) — redact it too.
+            var keys = meta.Keys.ToArray();
+            foreach (var key in keys)
+            {
+                var mr = _redactor.Redact(meta[key]);
+                meta[key] = mr.Text;
+                foreach (var kv in mr.Counts)
+                    redactions[kv.Key] = redactions.GetValueOrDefault(kv.Key) + kv.Value;
+            }
+        }
+
+        return (meta, text, redactions);
     }
 
     private static Dictionary<TKey, TValue> CopyDict<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> source)
@@ -374,6 +464,11 @@ public sealed class FolderScrubber
     private static string Sha256Hex(string path)
     {
         using var stream = File.OpenRead(path);
+        return Sha256Hex(stream);
+    }
+
+    private static string Sha256Hex(Stream stream)
+    {
         byte[] bytes;
 #if NET8_0_OR_GREATER
         bytes = System.Security.Cryptography.SHA256.HashData(stream);

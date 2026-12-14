@@ -393,4 +393,85 @@ public class FolderScrubberTests : IDisposable
         Assert.Equal("Overview", chunks[0].Metadata["Section"]);
         Assert.Equal("Overview > Details", chunks[1].Metadata["Section"]);
     }
+
+    [Fact]
+    public async Task ReadFileAsync_stream_handles_hash_size_limit_unknown_ext_errors_and_rtf_in_memory()
+    {
+        // 1. RTF + SHA-256 hash in memory
+        using var rtfStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(@"{\rtf1\ansi Contact alice@example.com\par Second line}"));
+        var scrubber = new FolderScrubber(new ReadOptions
+        {
+            Redaction = RedactionLevel.Standard,
+            ComputeContentHash = true,
+            PreserveStructure = true,
+        });
+        var rtfRec = await scrubber.ReadFileAsync(rtfStream, "notes.rtf");
+        Assert.Contains("[EMAIL]", rtfRec.Text);
+        Assert.NotNull(rtfRec.ContentHash);
+        Assert.Empty(rtfRec.Warnings);
+
+        // 2. Oversized stream -> skipped-content
+        var capped = new FolderScrubber(new ReadOptions { MaxBytesPerFile = 5, ComputeContentHash = true });
+        using var bigStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("0123456789"));
+        var bigRec = await capped.ReadFileAsync(bigStream, "big.yaml");
+        Assert.Contains(bigRec.Warnings, w => w.StartsWith("skipped-content:", StringComparison.Ordinal));
+        Assert.Null(bigRec.ContentHash);
+
+        // 3. Unknown extension -> metadata-only row
+        using var unkStream = new MemoryStream(new byte[] { 1, 2, 3 });
+        var unkRec = await scrubber.ReadFileAsync(unkStream, "archive.unknown");
+        Assert.Equal("Other", unkRec.TypeBucket);
+        Assert.Equal("", unkRec.Text);
+
+        // 4. Corrupt DOCX zip stream -> extract-failed warning, never throws
+        using var badZip = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("not a zip"));
+        var badRec = await scrubber.ReadFileAsync(badZip, "broken.docx");
+        Assert.Contains(badRec.Warnings, w => w.StartsWith("extract-failed:", StringComparison.Ordinal));
+
+        // 5. Valid DOCX stream in memory
+        using var docxMs = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(docxMs, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = new StreamWriter(zip.CreateEntry("word/document.xml").Open());
+            entry.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Hello stream docx</w:t></w:r></w:p></w:body></w:document>");
+        }
+        docxMs.Position = 0;
+        var docxRec = await scrubber.ReadFileAsync(docxMs, "memo.docx");
+        Assert.Equal("Hello stream docx", docxRec.Text);
+        // 6. PlainTextExtractor in-memory stream (.yaml) + default ctor
+        Assert.True(new PlainTextExtractor().CanHandle(".yaml"));
+        using var yamlStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("owner: alice@example.com"));
+        var yamlRec = await scrubber.ReadFileAsync(yamlStream, "config.yaml");
+        Assert.Contains("[EMAIL]", yamlRec.Text);
+    }
+
+    [Fact]
+    public async Task ExtraTextExtensions_and_legacy_path_only_extractor_stream_fallback_work()
+    {
+        var opts = new ReadOptions { Redaction = RedactionLevel.Standard };
+        opts.ExtraTextExtensions.Add(".cs");
+        opts.ExtraTextExtensions.Add("env");
+        opts.ExtraTextExtensions.Add("   ");
+        opts.AddExtractor(new PathOnlyCustomExtractor());
+
+        var scrubber = new FolderScrubber(opts);
+
+        Write("Program.cs", "// Contact dev@example.com");
+        Write(".env", "OWNER=ops@example.com");
+        var records = await scrubber.ReadAsync(_dir);
+        Assert.Equal(2, records.Count);
+        Assert.All(records, r => Assert.Contains("[EMAIL]", r.Text));
+
+        using var customStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("payload for jane@example.com"));
+        var customRec = await scrubber.ReadFileAsync(customStream, "item.legacycustom");
+        Assert.Contains("PATH:", customRec.Text);
+        Assert.Contains("[EMAIL]", customRec.Text);
+    }
+
+    private sealed class PathOnlyCustomExtractor : IFileExtractor
+    {
+        public bool CanHandle(string extension) => extension == ".legacycustom";
+        public ExtractedContent Extract(string path) =>
+            new(new Dictionary<string, string>(), "PATH: " + File.ReadAllText(path));
+    }
 }

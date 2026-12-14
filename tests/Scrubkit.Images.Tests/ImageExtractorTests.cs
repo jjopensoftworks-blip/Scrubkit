@@ -40,4 +40,16 @@ public class ImageExtractorTests
         Assert.Equal("Scrubkit", content.Metadata["Software"]);
         Assert.Equal("", content.Text);
     }
+
+    [Fact]
+    public void Extract_reads_exif_from_in_memory_stream()
+    {
+        using var ms = new MemoryStream(File.ReadAllBytes(Fixture("exif-sample.jpg")));
+        var content = new ImageExtractor().Extract(ms, ".jpg");
+
+        Assert.Equal("TestCam", content.Metadata["Make"]);
+        Assert.Equal("SK-100", content.Metadata["Model"]);
+        Assert.Equal("Scrubkit", content.Metadata["Software"]);
+        Assert.Equal("", content.Text);
+    }
 }

@@ -35,3 +35,30 @@ public interface IFileExtractor
     /// <summary>Open the file and return its text + metadata. Best-effort.</summary>
     ExtractedContent Extract(string path);
 }
+
+/// <summary>
+/// Optional extension of <see cref="IFileExtractor"/> for extractors that can emit Markdown
+/// headings, paragraphs, lists, and tables when <see cref="ReadOptions.PreserveStructure"/>
+/// is <c>true</c>.
+/// </summary>
+public interface IStructuredFileExtractor : IFileExtractor
+{
+    /// <summary>
+    /// Open the file and return its text + metadata, preserving Markdown structure when
+    /// <paramref name="preserveStructure"/> is <c>true</c>.
+    /// </summary>
+    ExtractedContent Extract(string path, bool preserveStructure);
+}
+
+/// <summary>
+/// Optional extension of <see cref="IFileExtractor"/> for extractors that can parse directly
+/// from an in-memory <see cref="Stream"/> with zero temporary disk I/O.
+/// </summary>
+public interface IStreamFileExtractor : IFileExtractor
+{
+    /// <summary>
+    /// Extract text + metadata directly from <paramref name="stream"/> for the given lower-case
+    /// <paramref name="extension"/> (with leading dot), optionally preserving Markdown structure.
+    /// </summary>
+    ExtractedContent Extract(Stream stream, string extension, bool preserveStructure = false);
+}

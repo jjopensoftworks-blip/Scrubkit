@@ -15,18 +15,28 @@ namespace Scrubkit;
 /// Attachments and non-text parts are skipped. Register it via
 /// <see cref="ReadOptions.Extractors"/>; it references only <c>Scrubkit.Abstractions</c>.
 /// </summary>
-public sealed class EmailExtractor : IFileExtractor
+public sealed class EmailExtractor : IStreamFileExtractor
 {
     /// <inheritdoc/>
     public bool CanHandle(string extension) => extension == ".eml";
 
     /// <inheritdoc/>
-    public ExtractedContent Extract(string path)
+    public ExtractedContent Extract(string path) => ExtractBytes(File.ReadAllBytes(path));
+
+    /// <inheritdoc/>
+    public ExtractedContent Extract(Stream stream, string extension, bool preserveStructure = false)
+    {
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ExtractBytes(ms.ToArray());
+    }
+
+    private static ExtractedContent ExtractBytes(byte[] bytes)
     {
         // Read the raw bytes as Latin-1 so every byte round-trips 1:1 to a char. This lets us
         // parse structure as text yet recover exact bytes for base64/quoted-printable/charset
         // decoding, with no dependency and no lossy up-front decode.
-        var raw = Latin1(File.ReadAllBytes(path));
+        var raw = Latin1(bytes);
         var (headerBlock, body) = SplitHeaders(raw);
         var headers = ParseHeaders(headerBlock);
 

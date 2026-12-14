@@ -64,6 +64,14 @@ public sealed class ReadOptions
         new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Additional file extensions to read as plain UTF-8 text (e.g. <c>".cs"</c>, <c>".py"</c>,
+    /// <c>".ts"</c>, <c>".env"</c>, <c>".sql"</c>). Case-insensitive, leading dot optional.
+    /// Empty by default.
+    /// </summary>
+    public ISet<string> ExtraTextExtensions { get; } =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Files to skip entirely, matched by full path (case-insensitive on Windows via
     /// normalization). Useful to keep a run from ingesting its own output — e.g. a CSV/JSON
     /// table or a manifest written into the scanned folder. Empty by default.

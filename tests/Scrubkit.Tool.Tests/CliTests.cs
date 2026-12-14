@@ -422,6 +422,59 @@ public class CliTests
         }
     }
 
+    [Fact]
+    public async Task Ext_and_Sarif_options_scan_custom_extensions_and_emit_valid_sarif_2_1_0()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "scrubkit-cli-sarif-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "src"));
+        File.WriteAllText(
+            Path.Combine(dir, "src", "App.cs"),
+            "// Contact bob@example.com and token AKIAIOSFODNN7EXAMPLE");
+        File.WriteAllText(
+            Path.Combine(dir, "config.yaml"),
+            "owner: alice@example.com");
+
+        var outJsonl = Path.Combine(dir, "out.jsonl");
+        var sarifPath = Path.Combine(dir, "findings.sarif");
+
+        try
+        {
+            var code = await Cli.RunAsync(new[]
+            {
+                "scan", dir, "--redact", "--ext", ".cs,.env",
+                "--out", outJsonl, "--sarif", sarifPath,
+            });
+            Assert.Equal(0, code);
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(sarifPath));
+            var root = doc.RootElement;
+            Assert.Equal("2.1.0", root.GetProperty("version").GetString());
+
+            var run = Assert.Single(root.GetProperty("runs").EnumerateArray());
+            var driver = run.GetProperty("tool").GetProperty("driver");
+            Assert.Equal("Scrubkit", driver.GetProperty("name").GetString());
+
+            var rules = driver.GetProperty("rules").EnumerateArray().Select(r => r.GetProperty("id").GetString()).ToList();
+            Assert.Contains("SCRUBKIT/ApiKey", rules);
+            Assert.Contains("SCRUBKIT/Email", rules);
+
+            var results = run.GetProperty("results").EnumerateArray().ToList();
+            Assert.Equal(3, results.Count); // App.cs (ApiKey + Email) + config.yaml (Email)
+            Assert.Contains(results, r =>
+                r.GetProperty("ruleId").GetString() == "SCRUBKIT/ApiKey" &&
+                r.GetProperty("level").GetString() == "error" &&
+                r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("artifactLocation").GetProperty("uri").GetString() == "src/App.cs");
+            Assert.Contains(results, r =>
+                r.GetProperty("ruleId").GetString() == "SCRUBKIT/Email" &&
+                r.GetProperty("level").GetString() == "warning" &&
+                r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("artifactLocation").GetProperty("uri").GetString() == "config.yaml");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private static byte[] BuildMiniPptDocument(string asciiText)
     {
         var textBytes = System.Text.Encoding.ASCII.GetBytes(asciiText);

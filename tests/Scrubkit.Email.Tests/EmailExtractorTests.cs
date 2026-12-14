@@ -203,4 +203,20 @@ public class EmailExtractorTests : IDisposable
         Assert.Contains("Delivered through the scrubber.", row.Text);
         Assert.Empty(row.Warnings);
     }
+
+    [Fact]
+    public async Task Extracts_eml_directly_from_in_memory_stream()
+    {
+        var raw = System.Text.Encoding.UTF8.GetBytes(
+            "From: sender@example.com\r\nSubject: Stream Eml\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello from memory stream.\r\n");
+        using var ms = new MemoryStream(raw);
+
+        var scrubber = new FolderScrubber(new ReadOptions().AddEmail());
+        var row = await scrubber.ReadFileAsync(ms, "inbox/mail.eml");
+
+        Assert.Equal("Email", row.TypeBucket);
+        Assert.Equal("Stream Eml", row.Metadata["Subject"]);
+        Assert.Contains("Hello from memory stream.", row.Text);
+        Assert.Empty(row.Warnings);
+    }
 }

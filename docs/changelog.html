@@ -84,7 +84,7 @@
 <div class="mb-12">
 <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-secondary/10 text-secondary font-label-sm text-label-sm mb-4">
 <span class="w-2 h-2 rounded-full bg-secondary"></span>
-                    Latest Release: v2.6.0 (Stable)
+                    Latest Release: v2.7.0 (Stable)
                 </span>
 <h1 class="font-headline-lg text-headline-lg md:text-5xl mb-4 tracking-tighter">Release History</h1>
 <p class="font-body-lg text-body-lg text-text-muted max-w-3xl leading-relaxed">
@@ -93,6 +93,23 @@
 </div>
 
 <div class="space-y-8">
+
+<!-- v2.7.0 -->
+<section id="v2-7-0" class="bento-card p-bento-padding rounded-xl">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-3">
+            <h2 class="font-headline-md text-headline-md text-electric-blue">v2.7.0</h2>
+            <span class="px-2.5 py-0.5 rounded bg-secondary/15 text-secondary font-label-sm text-xs">STABLE</span>
+        </div>
+        <span class="text-xs text-text-muted">2026-12-14</span>
+    </div>
+    <h3 class="font-headline-md text-on-surface text-lg mb-2">Zero-Disk Stream Extraction, Full Structure Parity &amp; SARIF 2.1.0</h3>
+    <ul class="list-disc list-inside space-y-2 text-text-muted text-sm leading-relaxed">
+        <li><strong>Zero-Disk Stream Ingestion (<code>IStreamFileExtractor</code>):</strong> <code>ReadFileAsync(Stream, string)</code> now extracts 100% in memory across all built-in and official add-on formats without temporary files.</li>
+        <li><strong>Full Add-On Structure Parity (<code>IStructuredFileExtractor</code>):</strong> Extended <code>PreserveStructure</code> Markdown headings, tables, and page/slide sections to PDF, OpenDocument, and EPUB.</li>
+        <li><strong>SARIF &amp; Config/Code Extensions (<code>--sarif</code>, <code>--ext</code>):</strong> Added <code>--sarif &lt;file&gt;</code> for GitHub Code Scanning, built-in <code>.yaml</code>/<code>.toml</code>/<code>.ini</code>/<code>.tsv</code> support, and <code>ReadOptions.ExtraTextExtensions</code> (<code>--ext</code>).</li>
+    </ul>
+</section>
 
 <!-- v2.6.0 -->
 <section id="v2-6-0" class="bento-card p-bento-padding rounded-xl">

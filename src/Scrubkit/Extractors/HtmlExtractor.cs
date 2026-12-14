@@ -13,7 +13,7 @@ namespace Scrubkit;
 /// whitespace. The document <c>&lt;title&gt;</c> is pulled into metadata. Best-effort and
 /// regex-based — not a full HTML parser (keeps the core zero-dependency).
 /// </summary>
-public sealed class HtmlExtractor : IFileExtractor
+public sealed class HtmlExtractor : IStructuredFileExtractor, IStreamFileExtractor
 {
     private static readonly TimeSpan RxTimeout = TimeSpan.FromSeconds(1);
 
@@ -60,10 +60,19 @@ public sealed class HtmlExtractor : IFileExtractor
 
     public bool CanHandle(string extension) => extension is ".html" or ".htm";
 
-    public ExtractedContent Extract(string path)
-    {
-        var html = File.ReadAllText(path);
+    public ExtractedContent Extract(string path) => Extract(path, _preserveStructure);
 
+    public ExtractedContent Extract(string path, bool preserveStructure) =>
+        ParseHtml(File.ReadAllText(path), preserveStructure);
+
+    public ExtractedContent Extract(Stream stream, string extension, bool preserveStructure = false)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+        return ParseHtml(reader.ReadToEnd(), preserveStructure || _preserveStructure);
+    }
+
+    private static ExtractedContent ParseHtml(string html, bool preserveStructure)
+    {
         var meta = new Dictionary<string, string>();
         var title = TitleTag.Match(html);
         if (title.Success)
@@ -76,7 +85,7 @@ public sealed class HtmlExtractor : IFileExtractor
         text = Comment.Replace(text, " ");
         text = TitleTag.Replace(text, " ");   // already captured in metadata; not body text
 
-        if (!_preserveStructure)
+        if (!preserveStructure)
         {
             text = Tag.Replace(text, " ");
             return new ExtractedContent(meta, Clean(text));

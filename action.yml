@@ -34,12 +34,20 @@ inputs:
     description: 'Optional comma-separated file extensions filter (e.g. .pdf,.docx,.md).'
     required: false
     default: ''
+  ext:
+    description: 'Optional comma-separated extra file extensions to scan as plain text (e.g. .cs,.py,.ts,.env).'
+    required: false
+    default: ''
   preserve-structure:
     description: 'Preserve Markdown headings, paragraphs, and tables during extraction (true/false).'
     required: false
     default: 'false'
   summary-json:
     description: 'Optional file path to write a JSON audit summary of scanned files and redaction counts.'
+    required: false
+    default: ''
+  sarif:
+    description: 'Optional file path to write a SARIF 2.1.0 report for GitHub Code Scanning.'
     required: false
     default: ''
 
@@ -68,10 +76,16 @@ runs:
         if [ -n "${{ inputs.include }}" ]; then
           args+=("--include" "${{ inputs.include }}")
         fi
+        if [ -n "${{ inputs.ext }}" ]; then
+          args+=("--ext" "${{ inputs.ext }}")
+        fi
         if [ "${{ inputs.preserve-structure }}" = "true" ]; then
           args+=("--preserve-structure")
         fi
         if [ -n "${{ inputs.summary-json }}" ]; then
           args+=("--summary-json" "${{ inputs.summary-json }}")
+        fi
+        if [ -n "${{ inputs.sarif }}" ]; then
+          args+=("--sarif" "${{ inputs.sarif }}")
         fi
         scrubkit "${args[@]}"
