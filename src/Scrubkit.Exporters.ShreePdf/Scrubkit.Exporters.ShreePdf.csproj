@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <PackageId>Scrubkit.Exporters.ShreePdf</PackageId>
+    <Title>Scrubkit.Exporters.ShreePdf — 1-line Redacted Vector PDF Exporter for Scrubkit</Title>
+    <Description>Exports Scrubkit FileRecord tables, single documents, and RAG Chunks directly into themed, PDF/UA-accessible, RAG-indexed vector PDFs via ShreePdf in a single line (.SaveAsRedactedPdf(...)). Zero headless browser dependencies.</Description>
+    <PackageTags>scrubkit;shreepdf;pdf;export;redacted-pdf;pii;rag;offline;net8;net10</PackageTags>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Scrubkit.Abstractions\Scrubkit.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ShreePdf" />
+  </ItemGroup>
+
+</Project>
