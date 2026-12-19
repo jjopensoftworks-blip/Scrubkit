@@ -52,7 +52,7 @@
     <!-- Per-version highlights shown in the NuGet "Release Notes" box. Update this by hand
          each release (versions themselves are tag-driven via MinVer). Full history:
          https://github.com/jjopensoftworks-blip/Scrubkit/blob/main/CHANGELOG.md -->
-    <PackageReleaseNotes>2.7.0 — Zero-Disk In-Memory Stream Extraction, Full Add-On Structure Parity &amp; SARIF 2.1.0 CI Output. Added IStreamFileExtractor for 100% in-memory Stream ingestion, IStructuredFileExtractor bringing Markdown heading/table/page preservation to PDF, OpenDocument, and EPUB, ReadOptions.ExtraTextExtensions (--ext), and --sarif in Scrubkit.Tool for GitHub Code Scanning. Full changelog: https://github.com/jjopensoftworks-blip/Scrubkit/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>2.8.0 — ShreePdf Redacted Vector PDF Exporter, Single-File &amp; Stream Semantic Kernel Sinks, and Parallel Hash-Verified Delta Scanning. Added Scrubkit.Exporters.ShreePdf (.SaveAsRedactedPdf(...)), ImportFileAsync(string) and ImportFileAsync(Stream, string) in Scrubkit.Extensions.SemanticKernel, and bounded-parallel execution + ReadOptions.VerifyHashOnTimestampChange (--verify-hash) in FolderScrubber.ReadChangesAsync. Full changelog: https://github.com/jjopensoftworks-blip/Scrubkit/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageTags>files;extraction;text-extraction;pdf;docx;office;text;metadata;offline;rag;ingestion;vector-database;semantic-kernel;text-chunking;offline-rag;document-parser;data-prep;secrets-detection;gpt-sanitize</PackageTags>
 
     <!-- Ship XML docs for IntelliSense without debug symbols (.pdb/.snupkg); version comes from Git tags via MinVer. -->
@@ -66,7 +66,7 @@
          baseline diff against the last stable release so accidental breaking changes fail
          the build. Bump the baseline to each new stable version as it ships. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>2.6.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>2.7.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">

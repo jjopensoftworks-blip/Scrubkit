@@ -94,7 +94,8 @@ internal static class Cli
         var readOptions = new ReadOptions
         {
             Recursion = opts.Recurse ? Recursion.AllNested : Recursion.TopOnly,
-            ComputeContentHash = opts.Hash,
+            ComputeContentHash = opts.Hash || opts.VerifyHash,
+            VerifyHashOnTimestampChange = opts.VerifyHash,
             PreserveStructure = opts.PreserveStructure,
         };
         if (rulesRedactor is not null) readOptions.Redactor = rulesRedactor;
@@ -474,6 +475,7 @@ OPTIONS
   --preserve-structure  Preserve Markdown headings, paragraphs, and tables across Office/ODF/EPUB/PDF/HTML/text.
   --no-recurse          Only the top folder (default: recurse all nested folders).
   --hash                Compute a SHA-256 content hash per file.
+  --verify-hash         On --since scans, verify SHA-256 hash when only timestamp changed (implies --hash).
   --include <exts>      Comma-separated extension filter, e.g. --include .pdf,.docx
   --ext <exts>          Additional file extensions to read as plain text, e.g. --ext .cs,.py,.env
   --since <manifest>    Incremental scan: only output files changed since <manifest>
@@ -508,6 +510,7 @@ internal sealed class Options
     public OutputFormat Format { get; private set; } = OutputFormat.Csv;
     public string? Out { get; private set; }
     public bool Hash { get; private set; }
+    public bool VerifyHash { get; private set; }
     public bool Utc { get; private set; } = true;
     public string? Since { get; private set; }
     public string? Manifest { get; private set; }
@@ -554,6 +557,10 @@ internal sealed class Options
                     opts.Recurse = true;
                     break;
                 case "--hash":
+                    opts.Hash = true;
+                    break;
+                case "--verify-hash":
+                    opts.VerifyHash = true;
                     opts.Hash = true;
                     break;
                 case "--local-time":
