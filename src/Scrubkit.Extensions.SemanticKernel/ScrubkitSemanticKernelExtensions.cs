@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -134,6 +135,74 @@ namespace Scrubkit
         }
 
         /// <summary>
+        /// Scrubs a single local file, chunks its extracted text, and saves the resulting chunks directly into the semantic text memory.
+        /// </summary>
+        /// <param name="memory">The semantic text memory instance.</param>
+        /// <param name="collection">The name of the collection to save the chunks in.</param>
+        /// <param name="scrubber">The folder scrubber instance used to parse and redact the file.</param>
+        /// <param name="filePath">The path to the local file to ingest.</param>
+        /// <param name="chunker">The chunker instance used to split document text. Uses default options if null.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>A list of unique IDs generated for the saved chunks.</returns>
+        /// <exception cref="ArgumentNullException">Thrown if <paramref name="memory"/>, <paramref name="collection"/>, or <paramref name="scrubber"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown if <paramref name="filePath"/> is null or whitespace.</exception>
+        public static async Task<IReadOnlyList<string>> ImportFileAsync(
+            this ISemanticTextMemory memory,
+            string collection,
+            FolderScrubber scrubber,
+            string filePath,
+            Chunker? chunker = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (memory == null) throw new ArgumentNullException(nameof(memory));
+            if (collection == null) throw new ArgumentNullException(nameof(collection));
+            if (scrubber == null) throw new ArgumentNullException(nameof(scrubber));
+            if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentException("File path is required.", nameof(filePath));
+
+            var record = await scrubber.ReadFileAsync(filePath, cancellationToken).ConfigureAwait(false);
+            var chunks = (chunker ?? new Chunker()).Chunk(record);
+            if (chunks.Count == 0) return Array.Empty<string>();
+
+            return await memory.SaveChunksAsync(collection, chunks, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Scrubs an in-memory <see cref="Stream"/> (such as an uploaded web file or cloud blob), chunks its extracted text,
+        /// and saves the resulting chunks directly into the semantic text memory.
+        /// </summary>
+        /// <param name="memory">The semantic text memory instance.</param>
+        /// <param name="collection">The name of the collection to save the chunks in.</param>
+        /// <param name="scrubber">The folder scrubber instance used to parse and redact the stream.</param>
+        /// <param name="content">The input document stream.</param>
+        /// <param name="fileName">Logical file name or path (used to determine extension, metadata, and chunk IDs).</param>
+        /// <param name="chunker">The chunker instance used to split document text. Uses default options if null.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>A list of unique IDs generated for the saved chunks.</returns>
+        /// <exception cref="ArgumentNullException">Thrown if <paramref name="memory"/>, <paramref name="collection"/>, <paramref name="scrubber"/>, or <paramref name="content"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown if <paramref name="fileName"/> is null or whitespace.</exception>
+        public static async Task<IReadOnlyList<string>> ImportFileAsync(
+            this ISemanticTextMemory memory,
+            string collection,
+            FolderScrubber scrubber,
+            Stream content,
+            string fileName,
+            Chunker? chunker = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (memory == null) throw new ArgumentNullException(nameof(memory));
+            if (collection == null) throw new ArgumentNullException(nameof(collection));
+            if (scrubber == null) throw new ArgumentNullException(nameof(scrubber));
+            if (content == null) throw new ArgumentNullException(nameof(content));
+            if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name is required.", nameof(fileName));
+
+            var record = await scrubber.ReadFileAsync(content, fileName, cancellationToken).ConfigureAwait(false);
+            var chunks = (chunker ?? new Chunker()).Chunk(record);
+            if (chunks.Count == 0) return Array.Empty<string>();
+
+            return await memory.SaveChunksAsync(collection, chunks, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
         /// Upserts a collection of <see cref="Chunk"/> records into a vector store record collection.
         /// </summary>
         /// <typeparam name="TKey">The type of the key in the vector store collection.</typeparam>
@@ -245,6 +314,80 @@ namespace Scrubkit
             }
 
             return savedKeys;
+        }
+
+        /// <summary>
+        /// Scrubs a single local file, chunks its extracted text, maps each chunk, and upserts the records into a vector store collection.
+        /// </summary>
+        /// <typeparam name="TKey">The type of the key in the vector store collection.</typeparam>
+        /// <typeparam name="TRecord">The record schema type used by the vector collection.</typeparam>
+        /// <param name="collection">The vector store record collection.</param>
+        /// <param name="scrubber">The folder scrubber instance used to parse and redact the file.</param>
+        /// <param name="filePath">The path to the local file to ingest.</param>
+        /// <param name="mapper">The mapping function to transform a Scrubkit chunk into a vector store record.</param>
+        /// <param name="chunker">The chunker instance used to split document text. Uses default options if null.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>A list of keys representing the upserted records.</returns>
+        /// <exception cref="ArgumentNullException">Thrown if <paramref name="collection"/>, <paramref name="scrubber"/>, or <paramref name="mapper"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown if <paramref name="filePath"/> is null or whitespace.</exception>
+        public static async Task<IReadOnlyList<TKey>> ImportFileAsync<TKey, TRecord>(
+            this IVectorStoreRecordCollection<TKey, TRecord> collection,
+            FolderScrubber scrubber,
+            string filePath,
+            Func<Chunk, TRecord> mapper,
+            Chunker? chunker = null,
+            CancellationToken cancellationToken = default)
+            where TKey : notnull
+        {
+            if (collection == null) throw new ArgumentNullException(nameof(collection));
+            if (scrubber == null) throw new ArgumentNullException(nameof(scrubber));
+            if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentException("File path is required.", nameof(filePath));
+            if (mapper == null) throw new ArgumentNullException(nameof(mapper));
+
+            var record = await scrubber.ReadFileAsync(filePath, cancellationToken).ConfigureAwait(false);
+            var chunks = (chunker ?? new Chunker()).Chunk(record);
+            if (chunks.Count == 0) return Array.Empty<TKey>();
+
+            return await collection.UpsertChunksAsync(chunks, mapper, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Scrubs an in-memory <see cref="Stream"/> (such as an uploaded web file or cloud blob), chunks its extracted text,
+        /// maps each chunk, and upserts the records directly into a vector store collection.
+        /// </summary>
+        /// <typeparam name="TKey">The type of the key in the vector store collection.</typeparam>
+        /// <typeparam name="TRecord">The record schema type used by the vector collection.</typeparam>
+        /// <param name="collection">The vector store record collection.</param>
+        /// <param name="scrubber">The folder scrubber instance used to parse and redact the stream.</param>
+        /// <param name="content">The input document stream.</param>
+        /// <param name="fileName">Logical file name or path (used to determine extension, metadata, and chunk IDs).</param>
+        /// <param name="mapper">The mapping function to transform a Scrubkit chunk into a vector store record.</param>
+        /// <param name="chunker">The chunker instance used to split document text. Uses default options if null.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>A list of keys representing the upserted records.</returns>
+        /// <exception cref="ArgumentNullException">Thrown if <paramref name="collection"/>, <paramref name="scrubber"/>, <paramref name="content"/>, or <paramref name="mapper"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown if <paramref name="fileName"/> is null or whitespace.</exception>
+        public static async Task<IReadOnlyList<TKey>> ImportFileAsync<TKey, TRecord>(
+            this IVectorStoreRecordCollection<TKey, TRecord> collection,
+            FolderScrubber scrubber,
+            Stream content,
+            string fileName,
+            Func<Chunk, TRecord> mapper,
+            Chunker? chunker = null,
+            CancellationToken cancellationToken = default)
+            where TKey : notnull
+        {
+            if (collection == null) throw new ArgumentNullException(nameof(collection));
+            if (scrubber == null) throw new ArgumentNullException(nameof(scrubber));
+            if (content == null) throw new ArgumentNullException(nameof(content));
+            if (string.IsNullOrWhiteSpace(fileName)) throw new ArgumentException("File name is required.", nameof(fileName));
+            if (mapper == null) throw new ArgumentNullException(nameof(mapper));
+
+            var record = await scrubber.ReadFileAsync(content, fileName, cancellationToken).ConfigureAwait(false);
+            var chunks = (chunker ?? new Chunker()).Chunk(record);
+            if (chunks.Count == 0) return Array.Empty<TKey>();
+
+            return await collection.UpsertChunksAsync(chunks, mapper, cancellationToken).ConfigureAwait(false);
         }
     }
 }

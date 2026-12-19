@@ -84,7 +84,7 @@
 <div class="mb-12">
 <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-secondary/10 text-secondary font-label-sm text-label-sm mb-4">
 <span class="w-2 h-2 rounded-full bg-secondary"></span>
-                    Latest Release: v2.7.0 (Stable)
+                    Latest Release: v2.8.0 (Stable)
                 </span>
 <h1 class="font-headline-lg text-headline-lg md:text-5xl mb-4 tracking-tighter">Release History</h1>
 <p class="font-body-lg text-body-lg text-text-muted max-w-3xl leading-relaxed">
@@ -93,6 +93,23 @@
 </div>
 
 <div class="space-y-8">
+
+<!-- v2.8.0 -->
+<section id="v2-8-0" class="bento-card p-bento-padding rounded-xl">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-3">
+            <h2 class="font-headline-md text-headline-md text-electric-blue">v2.8.0</h2>
+            <span class="px-2.5 py-0.5 rounded bg-secondary/15 text-secondary font-label-sm text-xs">STABLE</span>
+        </div>
+        <span class="text-xs text-text-muted">2026-12-19</span>
+    </div>
+    <h3 class="font-headline-md text-on-surface text-lg mb-2">ShreePdf Vector Exporter, Stream Semantic Kernel Sinks &amp; Parallel Hash-Verified Delta Scans</h3>
+    <ul class="list-disc list-inside space-y-2 text-text-muted text-sm leading-relaxed">
+        <li><strong>Redacted Vector PDF Exporter (<code>Scrubkit.Exporters.ShreePdf</code>):</strong> Added one-line <code>.SaveAsRedactedPdf(...)</code> export for <code>FileRecord</code> tables, single records, and RAG <code>Chunk</code> collections (bundled in <code>Scrubkit.All</code>).</li>
+        <li><strong>Semantic Kernel Single-File &amp; Stream Ingestion (<code>ImportFileAsync</code>):</strong> Added <code>ImportFileAsync(string)</code> and <code>ImportFileAsync(Stream, string)</code> on <code>ISemanticTextMemory</code> and <code>IVectorStoreRecordCollection</code> for web upload and cloud blob RAG endpoints.</li>
+        <li><strong>Parallel &amp; Hash-Verified Delta Scanning (<code>VerifyHashOnTimestampChange</code>):</strong> Added bounded-parallel execution to <code>ReadChangesAsync</code> and opt-in SHA-256 hash verification (<code>--verify-hash</code>) to skip unchanged files across fresh <code>git checkout</code> timestamps.</li>
+    </ul>
+</section>
 
 <!-- v2.7.0 -->
 <section id="v2-7-0" class="bento-card p-bento-padding rounded-xl">

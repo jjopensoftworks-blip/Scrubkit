@@ -7,6 +7,21 @@ can tell at a glance whether a release adds things or just fixes them. Versions 
 from Git tags via MinVer.
 -->
 
+## 2.8.0
+
+![Stable](https://img.shields.io/badge/release-Stable-2ea44f?style=flat-square) &nbsp; 🏷️ `v2.8.0` &nbsp;·&nbsp; 📅 2026-12-19
+
+&nbsp;
+
+---
+
+Single-File & Stream Semantic Kernel Sinks, `Scrubkit.Exporters.ShreePdf`, and Parallel Hash-Verified Delta Scanning — Added `Scrubkit.Exporters.ShreePdf` (`.SaveAsRedactedPdf(...)`), `ImportFileAsync` single-file and zero-disk `Stream` ingestion in `Scrubkit.Extensions.SemanticKernel`, and bounded parallelism + `ReadOptions.VerifyHashOnTimestampChange` (`--verify-hash`) in `FolderScrubber.ReadChangesAsync`.
+
+### 🚀 Features
+- **Redacted Vector PDF Exporter (`Scrubkit.Exporters.ShreePdf`)**: New exporter add-on (included in `Scrubkit.All`) providing one-line `.SaveAsRedactedPdf(...)` export from `FileRecord` tables, single documents, and RAG `Chunk` collections into themed, accessible vector PDFs via `ShreePdf`.
+- **Single-File & Stream Semantic Kernel Ingestion (`ImportFileAsync`)**: Added `ImportFileAsync(string)` and `ImportFileAsync(Stream, string)` on both `ISemanticTextMemory` and `IVectorStoreRecordCollection<TKey, TRecord>` for one-call web upload and cloud blob RAG ingestion.
+- **Parallel & Hash-Verified Incremental Scans (`ReadChangesAsync` & `VerifyHashOnTimestampChange`)**: Upgraded `FolderScrubber.ReadChangesAsync` with bounded parallelism (`MaxDegreeOfParallelism`) while preserving enumeration order, and added `ReadOptions.VerifyHashOnTimestampChange` (`--verify-hash` in `Scrubkit.Tool`) to skip re-extracting unchanged files whose timestamps changed (e.g. after `git checkout`).
+
 ## 2.7.0
 
 ![Stable](https://img.shields.io/badge/release-Stable-2ea44f?style=flat-square) &nbsp; 🏷️ `v2.7.0` &nbsp;·&nbsp; 📅 2026-12-14

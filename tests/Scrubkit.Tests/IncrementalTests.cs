@@ -184,4 +184,45 @@ public class IncrementalTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => Manifest.Empty.Save(null!));
         Assert.Throws<ArgumentNullException>(() => Manifest.Load(null!));
     }
+
+    [Fact]
+    public async Task Parallel_ReadChangesAsync_and_VerifyHashOnTimestampChange_skip_touched_unchanged_and_preserve_order()
+    {
+        var touchedUnchanged = Write("f01.txt", "alpha1");
+        var sameSizeModified = Write("f02.txt", "alpha2"); // will change to "bravo2" (same 6-byte size!)
+        for (int i = 3; i <= 8; i++)
+            Write($"f{i:D2}.txt", $"content-{i}");
+
+        var firstScrubber = new FolderScrubber(new ReadOptions
+        {
+            ComputeContentHash = true,
+            MaxDegreeOfParallelism = 4,
+        });
+        var first = await firstScrubber.ReadChangesAsync(_dir, Manifest.Empty);
+        Assert.Equal(8, first.Changed.Count);
+
+        // Touch f01.txt timestamp without changing bytes; mutate f02.txt to same byte length with different bytes.
+        var newTime = DateTime.UtcNow.AddSeconds(10);
+        File.SetLastWriteTimeUtc(touchedUnchanged, newTime);
+        File.WriteAllText(sameSizeModified, "bravo2");
+        File.SetLastWriteTimeUtc(sameSizeModified, newTime);
+        Write("f09.txt", "brand-new");
+
+        var diagnostics = new List<ScrubDiagnostic>();
+        var secondScrubber = new FolderScrubber(new ReadOptions
+        {
+            ComputeContentHash = true,
+            VerifyHashOnTimestampChange = true,
+            MaxDegreeOfParallelism = 4,
+            OnDiagnostic = d => { lock (diagnostics) diagnostics.Add(d); },
+        });
+
+        var second = await secondScrubber.ReadChangesAsync(_dir, first.Manifest);
+
+        // f01.txt had matching SHA-256 -> skipped! Only f02.txt and f09.txt were extracted.
+        Assert.Equal(new[] { "f02.txt", "f09.txt" }, second.Changed.Select(r => r.Name).OrderBy(n => n).ToArray());
+        Assert.Contains(diagnostics, d => d.Path == touchedUnchanged && d.Event == "unchanged" && d.Message.Contains("hash matched"));
+        Assert.True(second.Manifest.TryGet(touchedUnchanged, out var refreshedEntry));
+        Assert.Equal(File.GetLastWriteTimeUtc(touchedUnchanged), refreshedEntry.Modified);
+    }
 }

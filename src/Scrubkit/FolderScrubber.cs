@@ -240,43 +240,76 @@ public sealed class FolderScrubber
     /// edited counts as modified. Pass <see cref="Manifest.Empty"/> to treat every file as new.
     /// </summary>
     /// <exception cref="DirectoryNotFoundException">The root folder does not exist.</exception>
-    public Task<IncrementalResult> ReadChangesAsync(
+    public async Task<IncrementalResult> ReadChangesAsync(
         string rootPath, Manifest baseline, CancellationToken ct = default)
     {
         if (baseline is null) throw new ArgumentNullException(nameof(baseline));
-        return Task.Run(() => ReadChanges(rootPath, baseline, ct), ct);
-    }
-
-    private IncrementalResult ReadChanges(string rootPath, Manifest baseline, CancellationToken ct)
-    {
         if (!Directory.Exists(rootPath))
             throw new DirectoryNotFoundException($"Folder not found: {rootPath}");
+
+        int dop = Math.Max(1, _options.MaxDegreeOfParallelism);
+        int max = _options.MaxFiles;
+        int started = 0;
 
         var changed = new List<FileRecord>();
         var entries = new List<ManifestEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var window = new Queue<Task<DeltaOutcome>>(dop);
 
-        foreach (var path in Enumerate(rootPath))
+        using var paths = Enumerate(rootPath).GetEnumerator();
+        bool hasMore = paths.MoveNext();
+
+        while (true)
         {
-            ct.ThrowIfCancellationRequested();
-            seen.Add(path);
-
-            long size = -1;
-            DateTime modified = DateTime.MinValue;
-            try { var info = new FileInfo(path); size = info.Length; modified = info.LastWriteTimeUtc; }
-            catch { /* stat failed → treat as changed so it gets reprocessed */ }
-
-            if (size >= 0 && baseline.TryGet(path, out var prev) &&
-                prev.SizeBytes == size && prev.Modified == modified)
+            while (hasMore && window.Count < dop && (max <= 0 || started < max))
             {
-                entries.Add(prev);   // unchanged: carry forward, no extraction
-                _options.OnDiagnostic?.Invoke(new ScrubDiagnostic(path, "unchanged", "unchanged", isWarning: false));
-                continue;
+                ct.ThrowIfCancellationRequested();
+                var path = paths.Current;
+                seen.Add(path);
+                started++;
+                hasMore = paths.MoveNext();
+
+                long size = -1;
+                DateTime modified = DateTime.MinValue;
+                try { var info = new FileInfo(path); size = info.Length; modified = info.LastWriteTimeUtc; }
+                catch { /* stat failed → treat as changed so it gets reprocessed */ }
+
+                if (size >= 0 && baseline.TryGet(path, out var prev) && prev.SizeBytes == size)
+                {
+                    if (prev.Modified == modified)
+                    {
+                        _options.OnDiagnostic?.Invoke(new ScrubDiagnostic(path, "unchanged", "unchanged", isWarning: false));
+                        window.Enqueue(Task.FromResult(new DeltaOutcome(null, prev)));
+                        continue;
+                    }
+
+                    bool canVerifyHash = _options.VerifyHashOnTimestampChange
+                        && prev.ContentHash is not null
+                        && (_options.MaxBytesPerFile <= 0 || size <= _options.MaxBytesPerFile);
+                    if (canVerifyHash)
+                    {
+                        var capturedPrev = prev;
+                        var capturedMod = modified;
+                        var capturedSize = size;
+                        window.Enqueue(Task.Run(() => VerifyHashOrReadOne(path, capturedSize, capturedMod, capturedPrev), ct));
+                        continue;
+                    }
+                }
+
+                window.Enqueue(Task.Run(() =>
+                {
+                    var rec = ReadOne(path);
+                    return new DeltaOutcome(rec, ManifestEntry.From(rec));
+                }, ct));
             }
 
-            var record = ReadOne(path);
-            changed.Add(record);
-            entries.Add(ManifestEntry.From(record));
+            if (window.Count == 0)
+                break;
+
+            var outcome = await window.Dequeue().ConfigureAwait(false);
+            if (outcome.Record is not null)
+                changed.Add(outcome.Record);
+            entries.Add(outcome.Entry);
         }
 
         var removed = baseline.Entries
@@ -290,6 +323,43 @@ public sealed class FolderScrubber
             Removed = removed,
             Manifest = new Manifest(entries),
         };
+    }
+
+    private DeltaOutcome VerifyHashOrReadOne(string path, long size, DateTime modified, ManifestEntry prev)
+    {
+        try
+        {
+            var hash = Sha256Hex(path);
+            if (string.Equals(hash, prev.ContentHash, StringComparison.Ordinal))
+            {
+                _options.OnDiagnostic?.Invoke(new ScrubDiagnostic(path, "unchanged", "unchanged (hash matched)", isWarning: false));
+                return new DeltaOutcome(null, new ManifestEntry
+                {
+                    Path = prev.Path,
+                    SizeBytes = size,
+                    Modified = modified,
+                    ContentHash = hash,
+                });
+            }
+        }
+        catch
+        {
+            // Fall through to ReadOne so any I/O failure is surfaced as a standard FileRecord warning.
+        }
+
+        var record = ReadOne(path);
+        return new DeltaOutcome(record, ManifestEntry.From(record));
+    }
+
+    private readonly struct DeltaOutcome
+    {
+        public FileRecord? Record { get; }
+        public ManifestEntry Entry { get; }
+        public DeltaOutcome(FileRecord? record, ManifestEntry entry)
+        {
+            Record = record;
+            Entry = entry;
+        }
     }
 
     private IEnumerable<string> Enumerate(string root)
