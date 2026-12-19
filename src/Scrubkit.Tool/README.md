@@ -50,6 +50,7 @@ scrubkit scan ./docs --since state.txt --manifest state.txt --out delta.jsonl
 | `--preserve-structure` | Preserve Markdown headings, paragraphs, and tables across Office, OpenDocument, EPUB, PDF, HTML, and text documents. |
 | `--no-recurse` | Only the top folder (default: recurse all nested). |
 | `--hash` | Compute a SHA-256 content hash per file. |
+| `--verify-hash` | On `--since` scans, verify SHA-256 hash when only timestamp changed (implies `--hash`). |
 | `--include <exts>` | Comma-separated extension filter, e.g. `--include .pdf,.docx`. |
 | `--ext <exts>` | Additional file extensions to scan as plain text, e.g. `--ext .cs,.py,.env`. |
 | `--since <manifest>` | Incremental: only output files changed since `<manifest>` (a missing file = first run). Skips unchanged files. |

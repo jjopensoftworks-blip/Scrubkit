@@ -241,6 +241,77 @@ namespace Scrubkit.Tests
             Assert.Single(collection.UpsertedRecords);
             Assert.Contains("Some generic plain text", collection.UpsertedRecords[0].Text);
         }
+
+        [Fact]
+        public async Task ImportFileAsync_ISemanticTextMemory_SupportsSingleFileAndInMemoryStream()
+        {
+            var memory = new MockSemanticTextMemory();
+            var scrubber = new FolderScrubber(new ReadOptions { Redaction = RedactionLevel.Standard });
+
+            // 1. Single file path
+            var filePath = WriteFile("single.txt", "Contact alice@example.com for onboarding.");
+            var fileIds = await memory.ImportFileAsync("docs", scrubber, filePath);
+            Assert.Single(fileIds);
+            Assert.Contains("[EMAIL]", memory.Entries[0].Text);
+
+            // 2. Zero-disk in-memory stream
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("<h1>Policy</h1><p>Email bob@example.com</p>"));
+            var streamIds = await memory.ImportFileAsync("docs", scrubber, stream, "uploads/policy.html");
+            Assert.Single(streamIds);
+            Assert.Equal("uploads/policy.html#chunk0", streamIds[0]);
+            Assert.Contains("[EMAIL]", memory.Entries[1].Text);
+
+            // 3. Empty stream returns empty list
+            using var emptyStream = new MemoryStream(Array.Empty<byte>());
+            Assert.Empty(await memory.ImportFileAsync("docs", scrubber, emptyStream, "empty.txt"));
+
+            // 4. Argument validation
+            await Assert.ThrowsAsync<ArgumentNullException>(() => ScrubkitSemanticKernelExtensions.ImportFileAsync(null!, "docs", scrubber, filePath));
+            await Assert.ThrowsAsync<ArgumentException>(() => memory.ImportFileAsync("docs", scrubber, "   "));
+            await Assert.ThrowsAsync<ArgumentNullException>(() => memory.ImportFileAsync("docs", scrubber, null!, "a.txt"));
+            await Assert.ThrowsAsync<ArgumentException>(() => memory.ImportFileAsync("docs", scrubber, new MemoryStream(), "  "));
+        }
+
+        [Fact]
+        public async Task ImportFileAsync_IVectorStore_SupportsSingleFileAndStructureAwareStream()
+        {
+            var collection = new MockVectorStoreRecordCollection<string, TestVectorRecord>(r => r.Id);
+            var scrubber = new FolderScrubber(new ReadOptions
+            {
+                PreserveStructure = true,
+                Redaction = RedactionLevel.Standard,
+            });
+            var chunker = new Chunker(new ChunkOptions { Mode = ChunkMode.MarkdownSections });
+
+            Func<Chunk, TestVectorRecord> mapper = c => new TestVectorRecord
+            {
+                Id = $"{c.Path}#{c.Index}",
+                Text = c.Text,
+                SourceFile = c.Name,
+                ChunkIndex = c.Index,
+            };
+
+            // 1. Single file path
+            var filePath = WriteFile("guide.md", "# Intro\n\nReach team@example.com.\n\n## Next\n\nSecond section.");
+            var fileKeys = await collection.ImportFileAsync(scrubber, filePath, mapper, chunker);
+            Assert.Equal(2, fileKeys.Count);
+
+            // 2. Zero-disk in-memory HTML stream
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("<h1>Alpha</h1><p>Email sec@example.com</p><h2>Beta</h2><p>Body</p>"));
+            var streamKeys = await collection.ImportFileAsync(scrubber, stream, "blobs/doc.html", mapper, chunker);
+            Assert.Equal(2, streamKeys.Count);
+            Assert.All(collection.UpsertedRecords, r => Assert.DoesNotContain("@example.com", r.Text));
+
+            // 3. Empty file returns empty keys
+            var emptyPath = WriteFile("empty.txt", "   ");
+            Assert.Empty(await collection.ImportFileAsync(scrubber, emptyPath, mapper, chunker));
+
+            // 4. Argument validation
+            await Assert.ThrowsAsync<ArgumentNullException>(() => ScrubkitSemanticKernelExtensions.ImportFileAsync<string, TestVectorRecord>(null!, scrubber, filePath, mapper));
+            await Assert.ThrowsAsync<ArgumentException>(() => collection.ImportFileAsync(scrubber, "", mapper));
+            await Assert.ThrowsAsync<ArgumentNullException>(() => collection.ImportFileAsync(scrubber, null!, "a.txt", mapper));
+            await Assert.ThrowsAsync<ArgumentException>(() => collection.ImportFileAsync(scrubber, new MemoryStream(), "", mapper));
+        }
     }
 
     public class MockSemanticTextMemory : ISemanticTextMemory

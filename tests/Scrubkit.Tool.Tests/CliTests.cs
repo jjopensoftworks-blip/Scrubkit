@@ -475,6 +475,37 @@ public class CliTests
         }
     }
 
+    [Fact]
+    public async Task VerifyHash_flag_skips_timestamp_touched_unchanged_file_on_incremental_scan()
+    {
+        var dir = MakeFolder();
+        var outDir = Path.Combine(Path.GetTempPath(), "scrubkit-vh-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outDir);
+        var manifest = Path.Combine(outDir, "state.txt");
+        var out1 = Path.Combine(outDir, "d1.jsonl");
+        var out2 = Path.Combine(outDir, "d2.jsonl");
+
+        try
+        {
+            var parsed = Options.Parse(new[] { dir, "--verify-hash" });
+            Assert.True(parsed.VerifyHash);
+            Assert.True(parsed.Hash);
+
+            Assert.Equal(0, await Cli.RunAsync(new[] { "scan", dir, "--verify-hash", "--manifest", manifest, "--out", out1 }));
+            Assert.Single(File.ReadAllLines(out1));
+
+            // Touch timestamp on a.txt without changing contents -> --verify-hash skips re-extraction!
+            File.SetLastWriteTimeUtc(Path.Combine(dir, "a.txt"), DateTime.UtcNow.AddSeconds(15));
+            Assert.Equal(0, await Cli.RunAsync(new[] { "scan", dir, "--since", manifest, "--verify-hash", "--manifest", manifest, "--out", out2 }));
+            Assert.Empty(File.ReadAllText(out2).Trim());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+            Directory.Delete(outDir, recursive: true);
+        }
+    }
+
     private static byte[] BuildMiniPptDocument(string asciiText)
     {
         var textBytes = System.Text.Encoding.ASCII.GetBytes(asciiText);

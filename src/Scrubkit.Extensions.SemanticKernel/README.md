@@ -53,7 +53,29 @@ IReadOnlyList<string> keys = await collection.ImportFolderAsync(
     });
 ```
 
-### 3. Upserting Pre-Chunked Streams
+### 3. Single-File & Zero-Disk `Stream` Upload Ingestion
+
+Ingest an uploaded web file (`IFormFile`), cloud blob `Stream`, or single file path directly into `IVectorStoreRecordCollection` or `ISemanticTextMemory` without temporary files:
+
+```csharp
+await using Stream uploadStream = formFile.OpenReadStream();
+var chunker = new Chunker(new ChunkOptions { Mode = ChunkMode.MarkdownSections });
+
+IReadOnlyList<string> keys = await collection.ImportFileAsync(
+    scrubber,
+    uploadStream,
+    formFile.FileName,
+    chunk => new MyVectorRecord
+    {
+        Id = $"{chunk.Path}#{chunk.Index}",
+        Text = chunk.Text,
+        SourceFile = chunk.Name,
+        ChunkIndex = chunk.Index
+    },
+    chunker);
+```
+
+### 4. Upserting Pre-Chunked Streams
 
 If you already have a stream of `Chunk` records produced by `Chunker`, you can upsert them directly:
 

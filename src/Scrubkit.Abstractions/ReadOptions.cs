@@ -136,6 +136,16 @@ public sealed class ReadOptions
     public bool ComputeContentHash { get; set; }
 
     /// <summary>
+    /// When <c>true</c>, incremental scans (<c>ReadChangesAsync</c>) verify a file's SHA-256
+    /// content hash whenever its size matches the baseline <see cref="ManifestEntry"/> (with a
+    /// recorded <see cref="ManifestEntry.ContentHash"/>) and only its last-write timestamp
+    /// changed (e.g. after a <c>git checkout</c> or file touch). If the SHA-256 hash still
+    /// matches, extraction is skipped and the entry is carried forward with the updated
+    /// timestamp. Bounded by <see cref="MaxBytesPerFile"/>. Default: <c>false</c>.
+    /// </summary>
+    public bool VerifyHashOnTimestampChange { get; set; }
+
+    /// <summary>
     /// When <c>true</c>, preserves document structure — paragraph breaks (<c>\n\n</c>), line breaks,
     /// Markdown headings (<c>#</c>–<c>######</c>), and Markdown tables (<c>| col | col |</c>) —
     /// instead of flattening all whitespace into a single line. Pairs directly with
