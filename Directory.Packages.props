@@ -11,6 +11,8 @@
     <PackageVersion Include="MetadataExtractor" Version="2.9.3" />
     <!-- Parquet output add-on (Scrubkit.Parquet). -->
     <PackageVersion Include="Parquet.Net" Version="6.0.3" />
+    <!-- Vector PDF export add-on (Scrubkit.Exporters.ShreePdf). -->
+    <PackageVersion Include="ShreePdf" Version="2.2.0" />
     <!-- IAsyncEnumerable + [EnumeratorCancellation] + Span<T> on netstandard2.0 (built in on net8.0+). -->
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
