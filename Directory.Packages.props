@@ -8,7 +8,7 @@
   <ItemGroup>
     <!-- Runtime dependencies -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
-    <PackageVersion Include="MetadataExtractor" Version="2.9.3" />
+    <PackageVersion Include="MetadataExtractor" Version="2.10.0" />
     <!-- Parquet output add-on (Scrubkit.Parquet). -->
     <PackageVersion Include="Parquet.Net" Version="6.0.3" />
     <!-- Vector PDF export add-on (Scrubkit.Exporters.ShreePdf). -->
@@ -22,10 +22,10 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <!-- Microsoft.Extensions.AI integration (Scrubkit.Extensions.MicrosoftExtensionsAI) -->
-    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="9.5.0" />
-    <PackageVersion Include="Microsoft.Extensions.AI" Version="9.5.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.1" />
     <!-- Semantic Kernel integration (Scrubkit.Extensions.SemanticKernel) -->
-    <PackageVersion Include="Microsoft.SemanticKernel.Abstractions" Version="1.30.0" />
+    <PackageVersion Include="Microsoft.SemanticKernel.Abstractions" Version="1.83.0" />
   </ItemGroup>
 
   <ItemGroup>
