@@ -4,12 +4,12 @@
     ".NETStandard,Version=v2.0": {
       "MetadataExtractor": {
         "type": "Direct",
-        "requested": "[2.9.3, )",
-        "resolved": "2.9.3",
-        "contentHash": "7dBcqlPC2Zc/bsZtXnv8nCWe5h5WsLHszzHtxnpcsVy4MwlD3KQ3wVNoiYBm0a3rzt5hRwAosPvLPhlXrV5lyg==",
+        "requested": "[2.10.0, )",
+        "resolved": "2.10.0",
+        "contentHash": "e+w9vboDR1c+ITfr6gWa9UYAEyglVipASjf+Y8N0oBb2pQG0gbX5G3J3lmw8WFX7sua9oIo/pDQdIWFKTYHkSQ==",
         "dependencies": {
           "System.Memory": "4.6.3",
-          "System.Text.Encoding.CodePages": "10.0.5",
+          "System.Text.Encoding.CodePages": "10.0.12",
           "System.ValueTuple": "4.6.2",
           "XmpCore": "6.1.10.1"
         }
@@ -51,8 +51,8 @@
       },
       "System.Text.Encoding.CodePages": {
         "type": "Transitive",
-        "resolved": "10.0.5",
-        "contentHash": "XjJQDlI3ZcuhiVS5PELE+baWk4BWjxXWcojj4H7y+moVKcAxj8jgra6JQvGOKoWpA/TPDqULxTxwM/ZolErl+w==",
+        "resolved": "10.0.12",
+        "contentHash": "rt1G/LdKC6oc3xPyQhMn5vRTp9iTTt1BS9Dx/67TpW9KWgFJ39lyEz0y4CbDksx7iTZEfgG61UsQMoGEXEpF4A==",
         "dependencies": {
           "System.Memory": "4.6.3",
           "System.Runtime.CompilerServices.Unsafe": "6.1.2"
@@ -86,9 +86,9 @@
     "net10.0": {
       "MetadataExtractor": {
         "type": "Direct",
-        "requested": "[2.9.3, )",
-        "resolved": "2.9.3",
-        "contentHash": "7dBcqlPC2Zc/bsZtXnv8nCWe5h5WsLHszzHtxnpcsVy4MwlD3KQ3wVNoiYBm0a3rzt5hRwAosPvLPhlXrV5lyg==",
+        "requested": "[2.10.0, )",
+        "resolved": "2.10.0",
+        "contentHash": "e+w9vboDR1c+ITfr6gWa9UYAEyglVipASjf+Y8N0oBb2pQG0gbX5G3J3lmw8WFX7sua9oIo/pDQdIWFKTYHkSQ==",
         "dependencies": {
           "XmpCore": "6.1.10.1"
         }
@@ -111,9 +111,9 @@
     "net8.0": {
       "MetadataExtractor": {
         "type": "Direct",
-        "requested": "[2.9.3, )",
-        "resolved": "2.9.3",
-        "contentHash": "7dBcqlPC2Zc/bsZtXnv8nCWe5h5WsLHszzHtxnpcsVy4MwlD3KQ3wVNoiYBm0a3rzt5hRwAosPvLPhlXrV5lyg==",
+        "requested": "[2.10.0, )",
+        "resolved": "2.10.0",
+        "contentHash": "e+w9vboDR1c+ITfr6gWa9UYAEyglVipASjf+Y8N0oBb2pQG0gbX5G3J3lmw8WFX7sua9oIo/pDQdIWFKTYHkSQ==",
         "dependencies": {
           "XmpCore": "6.1.10.1"
         }
