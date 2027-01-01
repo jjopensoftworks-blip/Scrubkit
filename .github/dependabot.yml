@@ -15,6 +15,10 @@ updates:
         versions: [">= 11.0.0"]
       - dependency-name: "Microsoft.Extensions.*"
         versions: [">= 11.0.0"]
+      # 1.31+ moved IVectorStoreRecordCollection<,> out of Microsoft.SemanticKernel.Abstractions,
+      # which would break Scrubkit.Extensions.SemanticKernel's public API.
+      - dependency-name: "Microsoft.SemanticKernel.Abstractions"
+        versions: [">= 1.31.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
